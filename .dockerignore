@@ -1,0 +1,10 @@
+node_modules
+dist
+.verify.vite.config.ts
+.git
+.github
+.env*
+**/.env*
+enviroments
+backend-source
+__pycache__

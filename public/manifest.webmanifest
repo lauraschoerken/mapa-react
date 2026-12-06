@@ -1,0 +1,9 @@
+{
+  "name": "Entre Sitios",
+  "short_name": "Entre Sitios",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#185e4a",
+  "background_color": "#f8f9f5",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

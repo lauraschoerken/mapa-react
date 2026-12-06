@@ -16,6 +16,13 @@ dist-ssr
 
 # Archivos locales
 *.local
+.env*
+!.env.example
+enviroments/
+.verify*
+EntreSitios.local.yaml
+__pycache__/
+*.pyc
 
 # Configuración del editor
 .vscode/*
@@ -31,6 +38,3 @@ dist-ssr
 
 # Archivos swap
 *.sw?
-
-# Bloqueo de dependencias
-package-lock.json

@@ -1,13 +1,76 @@
-# 🚀 Proyecto React + Vite
+# Entre Sitios · Tu mapa personal
 
-Este proyecto usa **React + Vite + TypeScript** con soporte para **i18n**, **theme toggle**, layouts y configuración de entornos.
+Frontend React/TypeScript de Entre Sitios, basado en el starter del workspace. Backend: [mapa-java](https://github.com/lauraschoerken/mapa-java).
 
----
+## Funciones
 
-## 📦 Scripts disponibles
+- Cuentas privadas, mapa OpenStreetMap y busqueda de ciudades, negocios y direcciones, priorizando la zona visible o tu ubicacion.
+- Identificacion aproximada al hacer clic, direccion separada y categoria sugerida; guardar solo tras confirmar.
+- Sitios pendientes, visitados, favoritos y recurrentes; filtros por nombre, ciudad, codigo postal, categoria, listas y valoraciones.
+- Visitas con fecha, compania, gasto, experiencia y cuatro notas de 1-10 mediante estrellas. Guardar sitio, valoracion opcional, grupo y listas en una sola operacion.
+- Listas/etiquetas multiples por sitio, compartidas con usuarios, grupos o enlaces publicos revocables. Se actualizan cada 15 segundos mientras estan visibles. No exponen notas privadas ni valoraciones: estas se comparten mediante visitas/grupos.
+- Rutas de 2-12 paradas en coche o a pie, origen desde tu posicion, finalizacion y notas.
+- Presencias opcionales: desactivadas, preguntar o automaticas. Requieren activar Mi ubicacion, mantener la pagina visible y 60 segundos muy cerca con buena precision. Se guardan aparte, sin inventar una nota; no es seguimiento en segundo plano.
+- Temas claro/oscuro, espanol/ingles/gallego, icono y movil con hamburguesa y mapa a todo el ancho.
+- Enlaces Google compatibles, importacion/exportacion JSON/GeoJSON/KML y CSV de Takeout. Un archivo puede crear una lista desde su nombre. Los puntos sin coordenadas requieren buscar y confirmar.
+- Administrador por correo configurado, copia JSON completa y restauracion revisada/confirmada, combinando o reemplazando.
 
-```bash
-npm run dev       # Levanta en modo dev con enviroments/dev/.env.dev
-npm run build     # Compila en modo producción con enviroments/prod/.env.prod
-npm run preview   # Previsualiza la build
-npm run lint      # Linter con ESLint + reglas de import order
+**Una URL de lista completa de Google no ofrece acceso fiable a sus sitios.** Utiliza Google Takeout y selecciona el CSV/GeoJSON descomprimido; no se extraen sesiones ni se raspan paginas. Los enlaces de rutas conservan paradas y modo, no el trazado exacto de OSRM.
+
+## Desarrollo desde los repositorios
+
+Requisitos: Node 22.12+ y, para la API, Java 17/Maven. Coloca ambos repositorios como carpetas hermanas.
+
+```powershell
+# Terminal 1, desde mapa-java
+mvn spring-boot:run
+
+# Terminal 2, desde mapa-react
+npm ci
+npm run dev
+```
+
+Abre `http://127.0.0.1:5175`. Vite redirige `/api` al backend local en 8082. No alternes con localhost: cookies y permisos dependen del origen.
+
+## CasaOS y Docker
+
+Importa [EntreSitios.yaml](./EntreSitios.yaml) como aplicacion personalizada. Utiliza:
+
+- `ghcr.io/lauraschoerken/mapa-react:latest`
+- `ghcr.io/lauraschoerken/mapa-java:latest`
+
+Las imagenes se publican para `linux/amd64` y `linux/arm64`. La web se publica en **9877**, espera al healthcheck de la API y la comunica por una red Docker privada. La API no publica puertos al host. H2 persiste en el volumen **`entre_sitios_data`**; no lo borres ni utilices `down -v` para actualizar.
+
+En CasaOS configura `ADMIN_EMAIL` y, si la cuenta no existe, `ADMIN_INITIAL_PASSWORD` (10-72 bytes). No hay una contrasena administradora predeterminada. Para Compose:
+
+```powershell
+Copy-Item .env.example .env
+# Completa los valores; no subas .env a GitHub.
+docker compose -f EntreSitios.yaml config --quiet
+docker compose -f EntreSitios.yaml pull
+docker compose -f EntreSitios.yaml up -d
+```
+
+CasaOS no importa automaticamente el archivo `.env`: completa las variables en su panel. Tambien puedes generar un YAML resuelto con `docker compose -f EntreSitios.yaml config > EntreSitios.local.yaml` e importarlo. Ese archivo incluye la contrasena inicial y esta excluido del repositorio: protegelo.
+
+Para ubicacion en telefonos se necesita **HTTPS**; una IP LAN por HTTP no es un contexto seguro. Configura un reverse proxy del mismo origen y `COOKIE_SECURE=true` cuando uses HTTPS. Los enlaces de listas utilizan la URL desde la que abres la web: no los compartas desde localhost.
+
+Los paquetes GHCR nuevos empiezan privados incluso si el repositorio es publico. Para instalarlos sin login, ambos paquetes deben tener visibilidad **Public** en GitHub Packages; la disponibilidad anonima se comprueba al publicar esta version. No hace falta compilar en CasaOS.
+
+## Privacidad y backups
+
+Las contrasenas usan BCrypt y la API valida sesion/CSRF/propietario. Solo se comparten los campos elegidos. Los proveedores reciben consultas y coordenadas necesarias, nunca contrasenas, compania ni diarios. Nominatim/OSRM son servicios publicos limitados, sin garantias de disponibilidad; se muestran sus errores, no rutas o ubicaciones inventadas.
+
+El administrador puede descargar todas las tablas de datos, incluidos hashes de contrasenas, invitaciones y notas privadas. La copia **no esta cifrada**: guardala protegida y cifrala externamente. Revisa los recuentos, descarga y comprueba una copia actual, elige combinar/reemplazar y confirma `RESTAURAR`. Una restauracion fallida revierte la transaccion; una correcta cierra todas las sesiones.
+
+## Verificacion
+
+```powershell
+npm run test
+npm run build
+npm run lint
+```
+
+7 pruebas frontend cubren intercambio de mapas, CSV, enlaces de rutas, coordenadas, estrellas accesibles y precision/frescura/ambiguedad de presencias.
+
+GitHub Actions obtiene la API desde su repositorio, construye ambos contenedores y ejecuta `scripts/ci_smoke.py` a traves de Nginx: archivos web, login/CSRF, privacidad entre cuentas, categorias, valoraciones, grupos/listas, enlaces revocables, rutas, presencias sin nota, importacion, backup/combinacion/restauracion y cierre de sesiones. Reinicia la API y comprueba que los datos persisten en un volumen aislado. Despues publica y prueba las imagenes de ambas arquitecturas. Las pruebas no usan tus datos ni los servicios de mapas externos.

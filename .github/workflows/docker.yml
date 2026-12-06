@@ -1,0 +1,159 @@
+name: Test full stack and publish web
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run test
+      - run: npm run build
+      - run: npm run lint
+      - name: Fetch the API from GitHub
+        uses: actions/checkout@v4
+        with:
+          repository: lauraschoerken/mapa-java
+          ref: master
+          path: backend-source
+      - name: Build both containers from their repositories
+        run: |
+          docker build -t local/mapa-java:ci backend-source
+          docker build -t local/mapa-react:ci .
+      - name: Generate isolated test credentials
+        shell: bash
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          echo "ADMIN_INITIAL_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Start the full stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker network create "qa-mapa-${GITHUB_RUN_ID}"
+          docker volume create "qa-mapa-${GITHUB_RUN_ID}"
+          docker run -d --name "qa-api-${GITHUB_RUN_ID}" \
+            --network "qa-mapa-${GITHUB_RUN_ID}" --network-alias entre-sitios-api \
+            -v "qa-mapa-${GITHUB_RUN_ID}:/app/data" \
+            -e ADMIN_EMAIL=admin@example.test -e ADMIN_INITIAL_PASSWORD \
+            local/mapa-java:ci
+          docker run -d --name "qa-web-${GITHUB_RUN_ID}" \
+            --network "qa-mapa-${GITHUB_RUN_ID}" \
+            -p 127.0.0.1:18083:3000 local/mapa-react:ci
+          ready=false
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:18083/api/health; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = true
+      - name: Test cookies, CSRF, workflows, privacy and backup through Nginx
+        run: python3 scripts/ci_smoke.py http://127.0.0.1:18083 --phase seed
+      - name: Restart the API and verify persisted data
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker restart "qa-api-${GITHUB_RUN_ID}"
+          ready=false
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:18083/api/health; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = true
+          python3 scripts/ci_smoke.py http://127.0.0.1:18083 --phase verify
+      - name: Container logs on failure
+        if: failure()
+        run: |
+          docker logs "qa-api-${GITHUB_RUN_ID}"
+          docker logs "qa-web-${GITHUB_RUN_ID}"
+      - name: Remove only test containers and resources
+        if: always()
+        run: |
+          docker rm -f "qa-web-${GITHUB_RUN_ID}" "qa-api-${GITHUB_RUN_ID}"
+          docker volume rm "qa-mapa-${GITHUB_RUN_ID}"
+          docker network rm "qa-mapa-${GITHUB_RUN_ID}"
+
+  publish:
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest
+            type=sha,format=long
+      - name: Build and publish both architectures
+        uses: docker/build-push-action@v6
+        id: image
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Verify published web images
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          network="web-probe-${GITHUB_RUN_ID}"
+          docker network create "$network"
+          docker run -d --name "probe-api-${GITHUB_RUN_ID}" --network "$network" \
+            --network-alias entre-sitios-api nginx:stable-alpine
+          for platform in linux/amd64 linux/arm64; do
+            name="web-probe-${GITHUB_RUN_ID}"
+            docker run -d --name "$name" --platform "$platform" --network "$network" \
+              -p 127.0.0.1:18084:3000 "$IMAGE@$DIGEST"
+            ready=false
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent http://127.0.0.1:18084/ > /tmp/web-probe.html; then
+                ready=true
+                break
+              fi
+              sleep 2
+            done
+            test "$ready" = true
+            grep -q 'id="root"' /tmp/web-probe.html
+            curl --fail --silent http://127.0.0.1:18084/icon.svg | grep -q '<svg'
+            docker rm -f "$name"
+          done
+          docker rm -f "probe-api-${GITHUB_RUN_ID}"
+          docker network rm "$network"

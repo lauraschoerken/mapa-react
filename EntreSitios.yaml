@@ -1,0 +1,58 @@
+name: entre-sitios
+
+services:
+  entre-sitios-web:
+    image: ghcr.io/lauraschoerken/mapa-react:latest
+    restart: unless-stopped
+    depends_on:
+      entre-sitios-api:
+        condition: service_healthy
+    ports:
+      - target: 3000
+        published: "9877"
+        protocol: tcp
+    networks:
+      - entre-sitios
+    labels:
+      casaos.main: "true"
+      casaos.name: Entre Sitios
+      casaos.category: Lifestyle
+      casaos.port: "9877"
+      casaos.description: Mapa personal de listas, sitios, visitas y rutas
+      casaos.icon: https://raw.githubusercontent.com/lauraschoerken/mapa-react/master/public/icon.svg
+  entre-sitios-api:
+    image: ghcr.io/lauraschoerken/mapa-java:latest
+    restart: unless-stopped
+    environment:
+      BIND_ADDRESS: 0.0.0.0
+      PORT: "8082"
+      DATABASE_URL: jdbc:h2:file:/app/data/mapa;DB_CLOSE_ON_EXIT=FALSE
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    volumes:
+      - entre-sitios-data:/app/data
+    expose:
+      - "8082"
+    networks:
+      - entre-sitios
+
+networks:
+  entre-sitios:
+    driver: bridge
+volumes:
+  entre-sitios-data:
+    name: entre_sitios_data
+
+x-casaos:
+  author: lauraschoerken
+  category: Lifestyle
+  icon: https://raw.githubusercontent.com/lauraschoerken/mapa-react/master/public/icon.svg
+  index: /
+  is_uncontrolled: false
+  port_map: "9877"
+  scheme: http
+  store_app_id: entre-sitios
+  title:
+    custom: Entre Sitios
+    en_us: Entre Sitios
