@@ -8,12 +8,14 @@ Frontend React/TypeScript de Entre Sitios, basado en el starter del workspace. B
 - Identificacion aproximada al hacer clic, direccion separada y categoria sugerida; guardar solo tras confirmar.
 - Sitios pendientes, visitados, favoritos y recurrentes; filtros por nombre, ciudad, codigo postal, categoria, listas y valoraciones.
 - Visitas con fecha, compania, gasto, experiencia y cuatro notas de 1-10 mediante estrellas. Guardar sitio, valoracion opcional, grupo y listas en una sola operacion.
+- Fotos JPG/PNG y facturas JPG/PNG/PDF por visita, con vista previa y galeria privada: hasta 12 archivos y 8 MB por archivo. Se conservan al editar y se pueden eliminar individualmente. Fotos y facturas solo se comparten si seleccionas sus opciones independientes; los originales conservan sus metadatos.
+- Iconos configurables para listas/etiquetas: con filtro se usa su icono; sin filtro, el de la primera lista propia con icono. Sin icono se mantiene el marcador habitual. Los grupos de marcadores siguen funcionando.
 - Listas/etiquetas multiples por sitio, compartidas con usuarios, grupos o enlaces publicos revocables. Se actualizan cada 15 segundos mientras estan visibles. No exponen notas privadas ni valoraciones: estas se comparten mediante visitas/grupos.
 - Rutas de 2-12 paradas en coche o a pie, origen desde tu posicion, finalizacion y notas.
 - Presencias opcionales: desactivadas, preguntar o automaticas. Requieren activar Mi ubicacion, mantener la pagina visible y 60 segundos muy cerca con buena precision. Se guardan aparte, sin inventar una nota; no es seguimiento en segundo plano.
 - Temas claro/oscuro, espanol/ingles/gallego, icono y movil con hamburguesa y mapa a todo el ancho.
 - Enlaces Google compatibles, importacion/exportacion JSON/GeoJSON/KML y CSV de Takeout. Un archivo puede crear una lista desde su nombre. Los puntos sin coordenadas requieren buscar y confirmar.
-- Administrador por correo configurado, copia JSON completa y restauracion revisada/confirmada, combinando o reemplazando.
+- Administrador por correo configurado, copia ZIP con base y adjuntos (hasta 500 MB), JSON de metadatos y restauracion revisada/confirmada, combinando o reemplazando. Se aceptan las copias JSON antiguas.
 
 **Una URL de lista completa de Google no ofrece acceso fiable a sus sitios.** Utiliza Google Takeout y selecciona el CSV/GeoJSON descomprimido; no se extraen sesiones ni se raspan paginas. Los enlaces de rutas conservan paradas y modo, no el trazado exacto de OSRM.
 
@@ -63,6 +65,10 @@ Las contrasenas usan BCrypt y la API valida sesion/CSRF/propietario. Solo se com
 
 El administrador puede descargar todas las tablas de datos, incluidos hashes de contrasenas, invitaciones y notas privadas. La copia **no esta cifrada**: guardala protegida y cifrala externamente. Revisa los recuentos, descarga y comprueba una copia actual, elige combinar/reemplazar y confirma `RESTAURAR`. Una restauracion fallida revierte la transaccion; una correcta cierra todas las sesiones.
 
+Las fotos y facturas persisten junto a H2 en `/app/data/media`, dentro del mismo volumen CasaOS. No se envian a proveedores de mapas. Las copias compartidas conservan sus archivos aunque se borre la visita original; salir del grupo revoca el acceso a sus adjuntos. Una lista publica nunca expone fotos ni facturas.
+
+Usa **ZIP** para proteger o trasladar todo: el JSON no contiene los bytes de archivos y solo se restaura si siguen presentes en el servidor. La interfaz exige descargar y comprobar una copia ZIP actual antes de restaurar. Los archivos pueden incluir datos financieros, personales y metadatos GPS: revisalos antes de compartir.
+
 ## Verificacion
 
 ```powershell
@@ -71,6 +77,7 @@ npm run build
 npm run lint
 ```
 
-7 pruebas frontend cubren intercambio de mapas, CSV, enlaces de rutas, coordenadas, estrellas accesibles y precision/frescura/ambiguedad de presencias.
+9 pruebas frontend cubren intercambio de mapas, CSV, enlaces de rutas, coordenadas, estrellas accesibles y precision/frescura/ambiguedad de presencias.
+Tambien cubren la prioridad de iconos y la separacion de fotos/facturas en multipart. Las imagenes admiten hasta 20 megapixeles y 10.000 pixeles por lado.
 
 GitHub Actions obtiene la API desde su repositorio, construye ambos contenedores y ejecuta `scripts/ci_smoke.py` a traves de Nginx: archivos web, login/CSRF, privacidad entre cuentas, categorias, valoraciones, grupos/listas, enlaces revocables, rutas, presencias sin nota, importacion, backup/combinacion/restauracion y cierre de sesiones. Reinicia la API y comprueba que los datos persisten en un volumen aislado. Despues publica y prueba las imagenes de ambas arquitecturas. Las pruebas no usan tus datos ni los servicios de mapas externos.

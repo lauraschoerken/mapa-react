@@ -4,6 +4,8 @@ import http.cookiejar
 import json
 import os
 import re
+import struct
+import zlib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -21,14 +23,23 @@ class Client:
     def refresh(self):
         self.csrf = self.request("GET", "/auth/csrf")
 
-    def request(self, method, path, body=None, status=200, form=False, csrf=True):
+    def request(self, method, path, body=None, status=200, form=False, csrf=True, files=None, raw=False):
         headers = {}
         data = None
         if method != "GET" and csrf:
             if self.csrf is None:
                 self.refresh()
             headers[self.csrf["headerName"]] = self.csrf["token"]
-        if body is not None:
+        if files is not None:
+            boundary = "EntreSitios" + os.urandom(16).hex()
+            parts = []
+            for name, value in (body or {}).items():
+                parts.append((f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n').encode())
+            for name, filename, mime, content in files:
+                parts.append((f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\nContent-Type: {mime}\r\n\r\n').encode() + content + b"\r\n")
+            data = b"".join(parts) + f"--{boundary}--\r\n".encode()
+            headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+        elif body is not None:
             data = (
                 urllib.parse.urlencode(body) if form else json.dumps(body)
             ).encode("utf-8")
@@ -50,6 +61,8 @@ class Client:
             if status == 204:
                 assert not payload, f"{path}: 204 response must be empty"
                 return None
+            if raw:
+                return payload
             assert "application/json" in response.headers.get("Content-Type", ""), (
                 f"{path}: API returned non-JSON content"
             )
@@ -68,6 +81,13 @@ class Client:
 OWNER = "owner@example.test"
 RECIPIENT = "recipient@example.test"
 ADMIN = "admin@example.test"
+
+
+def photo():
+    def chunk(name, data):
+        return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"\x00\x55\xaa\x00")) + chunk(b"IEND", b""))
 
 
 def web_assets(base):
@@ -108,6 +128,10 @@ def verify(base, password):
     assert shop["status"] == "VISITED" and shop["ratings"]["visitCount"] == 0
     visits = owner.request("GET", f'/places/{cafe["id"]}/visits')
     assert visits[0]["cost"] == 12.34 and visits[0]["serviceRating"] == 3
+    attachments = visits[0]["attachments"]
+    assert [item["kind"] for item in attachments] == ["PHOTO", "RECEIPT"]
+    assert owner.request("GET", attachments[0]["url"].removeprefix("/api"), raw=True) == photo()
+    recipient.request("GET", attachments[1]["url"].removeprefix("/api"), status=404)
     routes = owner.request("GET", "/routes")
     assert len(routes) == 1 and routes[0]["completed"]
     assert routes[0]["mode"] == "WALKING" and routes[0]["notes"] == "QA completed"
@@ -117,11 +141,14 @@ def verify(base, password):
     lists = {item["name"]: item for item in owner.request("GET", "/lists")}
     assert set(lists) == {"QA No volver", "QA Tiendas", "QA import"}
     assert len(lists["QA No volver"]["placeIds"]) == 2
+    assert lists["QA No volver"]["icon"] == "ban"
     assert len(lists["QA Tiendas"]["placeIds"]) == 1
     assert len(lists["QA import"]["placeIds"]) == 1
     assert len(owner.request("GET", "/groups")) == 1
     received = recipient.request("GET", "/shared")
     assert len(received) == 1 and received[0]["rating"] == 2
+    assert [item["kind"] for item in received[0]["attachments"]] == ["PHOTO"]
+    assert recipient.request("GET", received[0]["attachments"][0]["url"].removeprefix("/api"), raw=True) == photo()
     assert "QA companions" not in json.dumps(received)
     assert "QA private" not in json.dumps(received)
     assert recipient.request("GET", "/places") == []
@@ -129,7 +156,7 @@ def verify(base, password):
     recipient.request("GET", "/admin/backup", status=403)
     snapshot = admin.request("GET", "/admin/backup")
     assert snapshot["format"] == "entre-sitios-backup"
-    assert len(snapshot["tables"]) == 16
+    assert snapshot["version"] == 2 and len(snapshot["tables"]) == 17
     return owner, recipient, admin
 
 
@@ -191,8 +218,14 @@ def seed(base, password):
     owner.request("POST", f'/groups/{group["id"]}/places',
                   {"placeId": cafe["id"]}, status=201)
     visit = owner.request("GET", f'/places/{cafe["id"]}/visits')[0]
+    owner.request("POST", f'/places/{cafe["id"]}/visits/{visit["id"]}/attachments',
+                  files=[("photos", "bad.png", "image/png", b"not an image")], status=400)
+    owner.request("POST", f'/places/{cafe["id"]}/visits/{visit["id"]}/attachments',
+                  files=[("photos", "photo.png", "image/png", photo()),
+                         ("receipts", "bill.pdf", "application/pdf", b"%PDF-1.7\nQA receipt\n%%EOF")], status=204)
     owner.request("POST", f'/places/{cafe["id"]}/visits/{visit["id"]}/share',
-                  {"recipientEmail": RECIPIENT, "includeNotes": False}, status=201)
+                  {"recipientEmail": RECIPIENT, "includeNotes": False, "includePhotos": True, "includeReceipts": False}, status=201)
+    owner.request("PUT", f"/lists/{first_list}", {"name": "QA No volver", "icon": "ban"}, status=204)
     owner.request("PUT", f"/lists/{first_list}/sharing",
                   {"publicEnabled": True, "emails": [RECIPIENT], "groupIds": []},
                   status=204)
@@ -227,11 +260,16 @@ def seed(base, password):
         "routes": [], "listName": "QA import",
     }, status=201)
     snapshot = admin.request("GET", "/admin/backup")
+    archive = admin.request("GET", "/admin/backup/archive", raw=True)
+    assert archive.startswith(b"PK")
+    assert admin.request("POST", "/admin/backup/archive/preview", files=[("file", "backup.zip", "application/zip", archive)])["rows"] > 0
     assert admin.request("POST", "/admin/backup/preview", snapshot)["rows"] > 0
     for mode in ("MERGE", "REPLACE"):
-        admin.request("POST", "/admin/backup/restore", {
-            "backup": snapshot, "mode": mode, "confirmation": "RESTAURAR",
-        })
+        if mode == "MERGE":
+            admin.request("POST", "/admin/backup/restore", {"backup": snapshot, "mode": mode, "confirmation": "RESTAURAR"})
+        else:
+            admin.request("POST", "/admin/backup/archive/restore", {"mode": mode, "confirmation": "RESTAURAR"},
+                          files=[("file", "backup.zip", "application/zip", archive)])
         for client in (admin, owner, recipient):
             client.request("GET", "/auth/me", status=401)
         admin.login(ADMIN, password)

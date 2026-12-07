@@ -5,10 +5,13 @@ import i18n from '../i18n'
 import 'leaflet/dist/leaflet.css'
 import 'leaflet.markercluster'
 import 'leaflet.markercluster/dist/MarkerCluster.css'
-import type { Directions, Place, Point, SearchResult } from '../models'
+import type { Directions, Place, PlaceList, Point, SearchResult } from '../models'
+import { mapListIcon } from '../listIcons'
 
 interface Props {
   places: Place[]
+  lists: PlaceList[]
+  listFilter: string
   selected: Place | null
   location: Point | null
   draft: Point | null
@@ -82,8 +85,13 @@ export default function MapView(props: Props) {
     props.places.forEach(place => {
       const active = props.selected?.id === place.id
       const color = place.status === 'WANT_TO_GO' ? 'pending' : 'visited'
+      const pin = document.createElement('div')
+      pin.className = `map-pin ${color} ${active ? 'active' : ''}`
+      const symbol = document.createElement('span')
+      symbol.textContent = mapListIcon(place.id, props.lists, props.listFilter) || (place.favorite ? '♥' : '●')
+      pin.append(symbol)
       const icon = L.divIcon({
-        className: '', html: `<div class="map-pin ${color} ${active ? 'active' : ''}"><span>${place.favorite ? '♥' : '●'}</span></div>`,
+        className: '', html: pin,
         iconSize: [34, 42], iconAnchor: [17, 42],
       })
       const marker = L.marker([place.latitude, place.longitude], { icon }).addTo(layer)
@@ -94,7 +102,7 @@ export default function MapView(props: Props) {
     })
     layer.addTo(map.current)
     return () => { layer.remove() }
-  }, [props.places, props.selected?.id, t])
+  }, [props.places, props.selected?.id, props.lists, props.listFilter, t])
 
   useEffect(() => {
     if (map.current && props.selected) map.current.flyTo([props.selected.latitude, props.selected.longitude], 15, { duration: 0.6 })

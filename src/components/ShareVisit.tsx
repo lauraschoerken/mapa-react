@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { api, errorMessage } from '../api'
 import type { GroupSelection } from '../models'
 import GroupPicker from './GroupPicker'
+import { MediaConsent } from './VisitMedia'
 
 export default function ShareVisit({ placeId, visitId, onClose, onGroups }: {
   placeId: number; visitId: number; onClose: () => void; onGroups: () => void
@@ -24,6 +25,7 @@ export default function ShareVisit({ placeId, visitId, onClose, onGroups }: {
         recipientEmail: audience === 'user' ? String(data.get('email')) : null,
         groupId: audience === 'group' ? group.groupId : null,
         groupPlaceId: audience === 'group' ? group.targetId : null, includeNotes,
+        includePhotos: data.get('includePhotos') === 'on', includeReceipts: data.get('includeReceipts') === 'on',
       })
       setSent(true)
     } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
@@ -34,6 +36,7 @@ export default function ShareVisit({ placeId, visitId, onClose, onGroups }: {
       {audience === 'user' ? <label>{t('Correo del destinatario')}<input name="email" type="email" required maxLength={254} /></label>
         : <><GroupPicker required value={group} onChange={setGroup} /><button type="button" className="text-button" onClick={onGroups}>{t('Crear o unirme a un grupo')}</button></>}
       <label className="checkbox"><input type="checkbox" checked={includeNotes} onChange={event => setIncludeNotes(event.target.checked)} />{t('Incluir el texto de mi experiencia')}</label>
+      <MediaConsent />
       <p className="muted small">{t('Se envían sitio, fecha y notas de 1 a 10. No se comparten compañía, gasto ni notas privadas del lugar.')}</p>
       <details className="exchange-help"><summary>{t('Qué ocurre con la copia compartida')}</summary><p className="muted small">{t('Se comparte una copia: editar o borrar tu visita original no cambia lo enviado. Puedes retirar la copia desde Compartir.')}</p>
         {audience === 'group' && <p className="muted small">{t('Retirar tu valoración no elimina la ficha colectiva del sitio. El creador puede eliminar el grupo completo.')}</p>}

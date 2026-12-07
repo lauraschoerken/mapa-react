@@ -7,6 +7,32 @@ import { createInstance } from 'i18next'
 import { I18nextProvider } from 'react-i18next'
 import RatingFields from '../src/components/RatingFields.tsx'
 import { nearbyPlace } from '../src/presence.ts'
+import { iconSymbol, mapListIcon } from '../src/listIcons.ts'
+import { attachmentData } from '../src/visitMedia.ts'
+
+test('list marker prefers filtered list, otherwise first owned matching icon, with no untrusted HTML', () => {
+  const lists = [
+    { id: 1, owned: false, icon: 'shop', placeIds: [20] },
+    { id: 2, owned: true, icon: 'none', placeIds: [20] },
+    { id: 3, owned: true, icon: 'ban', placeIds: [20] },
+    { id: 4, owned: true, icon: 'heart', placeIds: [20] },
+  ]
+  assert.equal(mapListIcon(20, lists, ''), iconSymbol('ban'))
+  assert.equal(mapListIcon(20, lists, '4'), iconSymbol('heart'))
+  assert.equal(mapListIcon(20, lists, '2'), '')
+  assert.equal(mapListIcon(99, lists, ''), '')
+  assert.equal(iconSymbol('<img onerror=alert(1)>'), '')
+})
+test('multipart visit payload keeps photo and receipt files separate, including invalid empty files for server validation', async () => {
+  const form = new FormData()
+  form.append('photos', new File(['photo'], 'a.png'))
+  form.append('receipts', new File([], 'empty.pdf'))
+  const payload = attachmentData('visit', { rating: 7 }, form)
+  assert.equal(JSON.parse(await payload.get('visit').text()).rating, 7)
+  assert.equal(payload.get('photos').name, 'a.png')
+  assert.equal(payload.get('receipts').name, 'empty.pdf')
+  assert.equal(attachmentData('visit', {}, new FormData()), undefined)
+})
 
 const places = [0, 1].map(index => ({
   id: index + 20, name: `Sitio ${index}`, category: index ? 'BAR' : 'CUSTOM', customCategoryId: index ? null : 99,

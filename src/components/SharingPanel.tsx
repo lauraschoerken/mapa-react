@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { MediaGallery } from './VisitMedia'
 import { ArrowLeft, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { api, errorMessage } from '../api'
 import type { GroupPlace, Place, Point, ReviewGroup, ReviewInput, SavedRoute, SharedReview, User } from '../models'
@@ -50,6 +51,7 @@ export default function SharingPanel({ user, privatePlaces, routes, onRefresh, i
       {!compact && <><div className="tags"><span className="tag">{t(review.groupPlaceId ? 'Compartida en grupo' : review.senderId === user.id ? 'Enviada' : 'Recibida')}</span><span className="tag">{review.category === 'CUSTOM' ? review.categoryLabel : t(categories[review.category])}</span></div><p className="muted small">{review.address || `${review.latitude.toFixed(5)}, ${review.longitude.toFixed(5)}`}</p></>}
       <div className="rating-breakdown">{detailedRatings.map(({ field, dimension }) => <div key={field}><span>{t(ratingDimensions[dimension])}</span><strong>{review[field] ?? '—'}<small>/10</small></strong></div>)}</div>
       {review.notes && <p className="visit-notes">{review.notes}</p>}
+      <MediaGallery attachments={review.attachments ?? []} />
       <p className="muted small">{t(review.wouldReturn ? 'Sí volvería' : 'No repetiría')}</p>
       {canRemove && <button className="text-button danger" disabled={busy} onClick={() => {
         if (!window.confirm(t('¿Retirar esta valoración compartida?'))) return

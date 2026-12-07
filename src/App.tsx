@@ -270,16 +270,16 @@ export default function App() {
               </>}
         </aside>
         <section className="map-area">
-          <MapView places={tab === 'places' ? filtered : places} selected={selected} location={location} draft={draft} directions={directions} target={mapTarget} picking={editor !== null} onCenter={setSearchCenter} onMapPoint={point => {
+          <MapView lists={lists} listFilter={tab === 'places' ? listFilter : ''} places={tab === 'places' ? filtered : places} selected={selected} location={location} draft={draft} directions={directions} target={mapTarget} picking={editor !== null} onCenter={setSearchCenter} onMapPoint={point => {
             setSelected(null); setDirections(null); setMapTarget({ ...point, name: t('Punto elegido en el mapa'), category: 'OTHER', address: '', addressParts: { ...emptyAddress } })
           }} onSelect={selectPlace} onPick={point => { setDraft(point); setLookupPoint(point); setChoosingPoint(false) }} />
           {mapTarget && !editor && <div className="map-target-card"><button className="icon-button" aria-label={t('Cerrar resultado')} onClick={() => setMapTarget(null)}><X size={16} /></button><strong>{mapTarget.name}</strong><p className="muted small">{mapTarget.address}</p><p className="small">{t('¿Ya has ido o quieres ir?')}</p><div className="form-actions"><button className="secondary" onClick={() => startPlace({ ...mapTarget, status: 'WANT_TO_GO' })}><Plus size={16} />{t('Quiero ir')}</button><button className="primary" onClick={() => startPlace({ ...mapTarget, status: 'VISITED' })}><Check size={16} />{t('Ya he ido')}</button></div></div>}
           <div className="map-label"><span className="status-dot" />{t(directions ? 'Tu ruta personalizada' : editor ? 'Elige un punto en el mapa' : 'Un mundo de sitios por descubrir')}</div>
           <div className="map-actions">{choosingPoint ? <button className="map-action" onClick={() => setChoosingPoint(false)}><X size={18} />{t('Volver al formulario')}</button> : <button className="map-action" onClick={locate} disabled={locating}><LocateFixed size={18} /><span>{t(locating ? 'Localizando…' : 'Mi ubicación')}</span></button>}</div>
           {!editor && !mapTarget && <div className="map-legend"><span><i className="visited" /> {t('He ido')}</span><span><i className="pending" /> {t('Quiero ir')}</span><span><i className="location" /> {t('Estoy aquí')}</span></div>}
-          {editor && <PlaceForm key={editorKey} initial={editor} point={draft} lookupPoint={lookupPoint} customCategories={customCategories} lists={lists} onListsChange={refresh} enabled={featuresReady} pickingPoint={choosingPoint} onChoosePoint={() => setChoosingPoint(true)} onClose={closeEditor} onSave={async (input, id) => {
+          {editor && <PlaceForm key={editorKey} initial={editor} point={draft} lookupPoint={lookupPoint} customCategories={customCategories} lists={lists} onListsChange={refresh} enabled={featuresReady} pickingPoint={choosingPoint} onChoosePoint={() => setChoosingPoint(true)} onClose={closeEditor}           onSave={async (input, id, media) => {
             const epoch = sessionEpoch.current
-            const saved = await api<Place>(id ? `/places/${id}/entry` : '/places/entry', id ? 'PUT' : 'POST', input)
+            const saved = await api<Place>(id ? `/places/${id}/entry` : '/places/entry', id ? 'PUT' : 'POST', media ?? input)
             if (epoch !== sessionEpoch.current) throw new Error('La sesión ha cambiado. Vuelve a iniciar sesión.')
             setSelected(saved); setReviewRequested(false); setQuery(''); setCityQuery(''); setPostalQuery(''); setCategory(''); setFilter('ALL'); setMinimum(''); setMaximum(''); setMobileMap(false)
             setListFilter('')

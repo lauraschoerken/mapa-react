@@ -7,6 +7,10 @@ import { today } from '../models'
 import { api, errorMessage } from '../api'
 import RatingFields from './RatingFields'
 import GroupPicker from './GroupPicker'
+import ListIconPicker from './ListIconPicker'
+import { iconSymbol } from '../listIcons'
+import { MediaConsent, MediaPicker } from './VisitMedia'
+import { attachmentData } from '../visitMedia'
 
 export default function PlaceForm({ initial, point, lookupPoint, customCategories, lists, onListsChange, enabled, pickingPoint, onChoosePoint, onClose, onSave }: {
   initial: Partial<PlaceInput> & { id?: number }
@@ -19,7 +23,7 @@ export default function PlaceForm({ initial, point, lookupPoint, customCategorie
   enabled: boolean
   pickingPoint: boolean
   onChoosePoint: () => void
-  onSave: (input: PlaceEntry, id?: number) => Promise<Place>
+  onSave: (input: PlaceEntry, id?: number, media?: FormData) => Promise<Place>
 }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
@@ -82,12 +86,14 @@ export default function PlaceForm({ initial, point, lookupPoint, customCategorie
           companions: String(data.get('companions')), notes: String(data.get('experience')),
           cost: data.get('cost') ? Number(data.get('cost')) : null, wouldReturn: data.get('return') === 'on',
         } : null
-        await onSave({ place: {
+        const input: PlaceEntry = { place: {
           name, category, customCategoryId: category === 'CUSTOM' ? customCategoryId : null,
           address: formatAddress(parts), addressParts: parts, latitude: Number(data.get('latitude')), longitude: Number(data.get('longitude')),
           status: String(data.get('status')) as PlaceInput['status'], notes: String(data.get('notes')),
           favorite: data.get('favorite') === 'on', recurrent: data.get('recurrent') === 'on',
-        }, visit, groupId: group.groupId, groupPlaceId: group.targetId, includeNotes, listIds: data.getAll('listIds').map(Number) }, initial.id)
+        }, visit, groupId: group.groupId, groupPlaceId: group.targetId, includeNotes, listIds: data.getAll('listIds').map(Number),
+          includePhotos: data.get('includePhotos') === 'on', includeReceipts: data.get('includeReceipts') === 'on' }
+        await onSave(input, initial.id, attachmentData('entry', input, data))
         if (active.current) onClose()
       } catch (error) { if (active.current) setError(errorMessage(error)) }
       finally { if (active.current) setBusy(false) }
@@ -116,13 +122,15 @@ export default function PlaceForm({ initial, point, lookupPoint, customCategorie
       <label>{t('Una nota para ti')}<textarea name="notes" rows={3} maxLength={4000} defaultValue={initial.notes} placeholder={t('Por qué lo guardas, qué quieres probar…')} /></label>
       <div className="check-row"><label><input name="favorite" type="checkbox" defaultChecked={initial.favorite} /> {t('Favorito')}</label><label><input name="recurrent" type="checkbox" defaultChecked={initial.recurrent} /> {t('Sitio recurrente')}</label></div>
       <fieldset className="list-picker"><legend>{t('Listas y etiquetas')}</legend>
-        {lists.filter(list => list.owned).map(list => <label className="checkbox" key={list.id}><input type="checkbox" name="listIds" value={list.id} checked={chosenLists.includes(list.id)} onChange={event => setChosenLists(current => event.target.checked ? [...current, list.id] : current.filter(id => id !== list.id))} />{list.name}</label>)}
+        {lists.filter(list => list.owned).map(list => <label className="checkbox" key={list.id}><input type="checkbox" name="listIds" value={list.id} checked={chosenLists.includes(list.id)} onChange={event => setChosenLists(current => event.target.checked ? [...current, list.id] : current.filter(id => id !== list.id))        } />{iconSymbol(list.icon)} {list.name}</label>)}
         <label>{t('Nueva lista')}<input name="newList" maxLength={120} /></label>
+        <ListIconPicker />
         <button className="secondary" type="button" onClick={async event => {
-          const input = event.currentTarget.form?.elements.namedItem('newList')
-          if (!(input instanceof HTMLInputElement) || !input.value.trim()) { setError('Revisa el nombre de la lista'); return }
+          const form = event.currentTarget.form
+          const input = form?.elements.namedItem('newList')
+          if (!form || !(input instanceof HTMLInputElement) || !input.value.trim()) { setError('Revisa el nombre de la lista'); return }
           setBusy(true); setError('')
-          try { const id = await api<number>('/lists', 'POST', { name: input.value.trim() }); await onListsChange(); setChosenLists(current => current.includes(id) ? current : [...current, id]); input.value = '' }
+          try { const id = await api<number>('/lists', 'POST', { name: input.value.trim(),           icon: String(new FormData(form).get('icon')) }); await onListsChange(); setChosenLists(current => current.includes(id) ? current : [...current, id]); input.value = '' }
           catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
         }}>{t('Crear lista')}</button>
       </fieldset>
@@ -133,6 +141,7 @@ export default function PlaceForm({ initial, point, lookupPoint, customCategorie
           <div className="form-row"><label>{t('Cuándo')}<input name="date" type="date" required max={today()} defaultValue={today()} /></label><label>{t('Gasto (€)')}<input name="cost" type="number" min={0} max={99999999.99} step="0.01" placeholder={t('Opcional')} /></label></div>
           <label>{t('Con quién')}<input name="companions" maxLength={250} /></label>
           <label>{t('Tu experiencia')}<textarea name="experience" rows={3} maxLength={4000} /></label>
+          <MediaPicker />
           <label className="checkbox"><input name="return" type="checkbox" defaultChecked />{t('Volvería a este sitio')}</label>
           <p className="muted small">{t('Al guardar una valoración, el sitio pasa a visitado.')}</p>
         </>}
@@ -140,6 +149,7 @@ export default function PlaceForm({ initial, point, lookupPoint, customCategorie
       <section className="form-section"><h3>{t('Añadir también a un grupo')}</h3><GroupPicker value={group} onChange={setGroup} />
         {group.groupId !== null && <>
           {withReview && <label className="checkbox"><input type="checkbox" checked={includeNotes} onChange={event => setIncludeNotes(event.target.checked)} />{t('Incluir el texto de mi experiencia')}</label>}
+          {withReview && <MediaConsent />}
           <p className="muted small">{t(withReview ? 'El grupo verá el sitio y la valoración. Compañía, gasto y notas privadas nunca se comparten.' : 'El grupo verá nombre, categoría, dirección y coordenadas. No se crea ninguna valoración.')}</p>
           <p className="muted small">{t('Retirar tu valoración no elimina la ficha colectiva del sitio. El creador puede eliminar el grupo completo.')}</p>
         </>}

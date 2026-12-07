@@ -1,17 +1,18 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, errorMessage } from '../api'
+import { api, apiBlob, errorMessage } from '../api'
 
 interface Preview { rows: number; existingUsers: number; counts: Record<string, number> }
-function download(value: unknown) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }))
+function download(value: unknown, zip = false) {
+  const url = URL.createObjectURL(value instanceof Blob ? value : new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }))
   const link = document.createElement('a')
-  link.href = url; link.download = `entre-sitios-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.json`
+  link.href = url; link.download = `entre-sitios-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.${zip ? 'zip' : 'json'}`
   link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 export default function AdminBackup() {
   const { t } = useTranslation()
   const [backup, setBackup] = useState<unknown>(null)
+  const [archive, setArchive] = useState<File | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
   const [mode, setMode] = useState('MERGE')
   const [busy, setBusy] = useState(false)
@@ -23,12 +24,19 @@ export default function AdminBackup() {
   }
   return <section className="form-section">
     <h3>{t('Administrador: copia completa')}</h3>
-    <p className="muted">{t('Contiene todas las cuentas, hashes de contraseñas y datos privados. Guarda el JSON cifrado fuera de la app y no lo compartas.')}</p>
-    <button className="secondary" disabled={busy} onClick={() => void run(async () => { download(await api('/admin/backup')); setCopyMade(true) })}>{t('Descargar copia completa')}</button>
-    <label>{t('Revisar una copia JSON')}<input type="file" accept=".json" disabled={busy} onChange={event => {
-      const file = event.target.files?.[0]; event.target.value = ''; setPreview(null); setBackup(null); setCopyMade(false)
+    <p className="muted">{t('El ZIP incluye datos, fotos y facturas. Contiene cuentas y hashes de contraseñas: guárdalo cifrado fuera de la app y no lo compartas.')}</p>
+    <button className="secondary" disabled={busy} onClick={() => void run(async () => { download(await apiBlob('/admin/backup/archive'), true); setCopyMade(true) })}>{t('Descargar copia ZIP completa')}</button>
+    <button className="text-button" disabled={busy} onClick={() => void run(async () => { download(await api('/admin/backup')) })}>{t('Descargar JSON (sin archivos)')}</button>
+    <p className="muted small">{t('El JSON solo se puede restaurar si sus adjuntos siguen en el servidor. Para trasladar o proteger todo, usa ZIP (máximo 500 MB).')}</p>
+    <label>{t('Revisar una copia JSON o ZIP')}<input type="file" accept=".json,.zip" disabled={busy} onChange={event => {
+      const file = event.target.files?.[0]; event.target.value = ''; setPreview(null); setBackup(null); setArchive(null); setCopyMade(false)
       if (!file) return
       void run(async () => {
+        if (file.name.toLowerCase().endsWith('.zip')) {
+          if (file.size > 500 * 1024 * 1024) throw new Error('La copia supera 500 MB')
+          const body = new FormData(); body.append('file', file)
+          setPreview(await api<Preview>('/admin/backup/archive/preview', 'POST', body)); setArchive(file); return
+        }
         if (file.size > 50 * 1024 * 1024) throw new Error('La copia supera 50 MB')
         let data: unknown
         try { data = JSON.parse(await file.text()) } catch (error) {
@@ -42,7 +50,10 @@ export default function AdminBackup() {
     {preview && <form onSubmit={event => {
       event.preventDefault(); const confirmation = String(new FormData(event.currentTarget).get('confirmation'))
       void run(async () => {
-        await api('/admin/backup/restore', 'POST', { backup, mode, confirmation })
+        if (archive) {
+          const body = new FormData(); body.append('file', archive); body.append('mode', mode); body.append('confirmation', confirmation)
+          await api('/admin/backup/archive/restore', 'POST', body)
+        } else await api('/admin/backup/restore', 'POST', { backup, mode, confirmation })
         window.location.assign('/')
       })
     }}>

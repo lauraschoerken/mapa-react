@@ -9,6 +9,8 @@ import RatingFields from './RatingFields'
 import ShareVisit from './ShareVisit'
 import MapLinks from './MapLinks'
 import { googlePlaceUrl } from '../mapExchange'
+import { MediaGallery, MediaPicker } from './VisitMedia'
+import { attachmentData } from '../visitMedia'
 
 export default function PlaceDetail({ place, checkins, reviewRequested, onClose, onEdit, onDelete, onAdd, onChange, onGroups }: {
   place: Place; onClose: () => void; onEdit: () => void
@@ -62,22 +64,30 @@ export default function PlaceDetail({ place, checkins, reviewRequested, onClose,
           companions: String(data.get('companions')), notes: String(data.get('notes')), cost: data.get('cost') ? Number(data.get('cost')) : null, wouldReturn: data.get('return') === 'on',
         }
         try {
-          await api(`/places/${place.id}/visits${editing.id ? `/${editing.id}` : ''}`, editing.id ? 'PUT' : 'POST', input)
+          await api(`/places/${place.id}/visits${editing.id ? `/${editing.id}` : ''}`, editing.id ? 'PUT' : 'POST', attachmentData('visit', input, data) ?? input)
           setVisits(await api<Visit[]>(`/places/${place.id}/visits`)); setEditing(null); await onChange()
         } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
       }}>
         <h4>{t(editing.id ? 'Editar recuerdo' : '¿Qué tal fue?')}</h4>
+        <fieldset className="editor-fields" disabled={busy}>
         <RatingFields initial={editing} />
         <div className="form-row"><label>{t('Cuándo')}<input name="date" type="date" required max={today()} defaultValue={editing.visitedOn ?? today()} /></label><label>{t('Gasto (€)')}<input name="cost" type="number" min={0} max={99999999.99} step="0.01" defaultValue={editing.cost ?? ''} placeholder={t('Opcional')} /></label></div>
         <label>{t('Con quién')}<input name="companions" maxLength={250} defaultValue={editing.companions} placeholder={t('Con amigos, con Ana, a solas…')} /></label>
         <label>{t('Tu experiencia')}<textarea name="notes" maxLength={4000} rows={3} defaultValue={editing.notes} placeholder={t('La comida, el trato, el ambiente. Sin filtros.')} /></label>
+        <MediaPicker />
+        {!!editing.attachments?.length && <p className="muted small">{t('Los adjuntos existentes se conservan. Puedes eliminarlos desde la visita.')}</p>}
         <label className="checkbox"><input name="return" type="checkbox" defaultChecked={editing.wouldReturn ?? true} /> {t('Volvería a este sitio')}</label>
         <div className="form-actions"><button type="button" className="secondary" onClick={() => setEditing(null)} disabled={busy}>{t('Cancelar')}</button><button className="primary" disabled={busy || place.ratings == null}>{t(busy ? 'Guardando…' : 'Guardar recuerdo')}</button></div>
+        </fieldset>
       </form>}
       {loading ? <p className="muted">{t('Cargando recuerdos…')}</p> : !visits.length && !editing ? <div className="empty-mini"><CalendarDays /><h4>{t('Aún no hay recuerdos aquí')}</h4><p>{t('Cuando vayas, apunta lo que no quieres olvidar.')}</p></div> : visits.map(visit => <article className="visit-card" key={visit.id}>
         <div className="visit-card-header"><span className={`rating-badge ${visit.rating < 5 ? 'low' : ''}`}>{visit.rating}<small>/10</small></span><div><strong>{formatVisitDate(visit.visitedOn)}</strong><span>{t(visit.wouldReturn ? 'Sí volvería' : 'No repetiría')}{visit.cost !== null && ` · ${visit.cost.toLocaleString(numericLocale(), { minimumFractionDigits: 2 })} €`}</span></div><button className="icon-button" disabled={place.ratings == null} aria-label={t('Editar visita')} onClick={() => openVisit(visit)}><Pencil size={14} /></button></div>
         {detailedRatings.some(({ field }) => visit[field] != null) && <div className="rating-breakdown">{detailedRatings.map(({ field, dimension }) => <div key={field}><span>{t(ratingDimensions[dimension])}</span><strong>{visit[field] ?? '—'}<small>/10</small></strong></div>)}</div>}
         {visit.companions && <p className="companions"><Users size={14} />{visit.companions}</p>}{visit.notes && <p className="visit-notes">{visit.notes}</p>}
+        <MediaGallery attachments={visit.attachments ?? []} onDelete={async id => {
+          await api(`/places/${place.id}/visits/${visit.id}/attachments/${id}`, 'DELETE')
+          setVisits(await api<Visit[]>(`/places/${place.id}/visits`))
+        }} />
         <button className="text-button" onClick={() => setSharing(visit.id)}><Share2 size={14} />{t('Compartir esta visita')}</button>
         {sharing === visit.id && <ShareVisit placeId={place.id} visitId={visit.id} onClose={() => setSharing(null)} onGroups={onGroups} />}
         {deleting === visit.id ? <div className="inline-confirm">{t('¿Eliminar este recuerdo?')}<button className="text-button danger" disabled={busy} onClick={async () => {

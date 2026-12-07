@@ -35,23 +35,25 @@ export interface VisitInput {
   cost: number | null
   wouldReturn: boolean
 }
-export interface Visit extends VisitInput { id: number; placeId: number }
+export interface Attachment { id: number; kind: 'PHOTO' | 'RECEIPT'; name: string; contentType: string; size: number; url: string }
+export interface Visit extends VisitInput { id: number; placeId: number; attachments: Attachment[] }
 export type RouteMode = 'DRIVING' | 'WALKING'
 export interface SavedRoute { id: number; name: string; stopIds: number[]; mode: RouteMode; completed: boolean; notes: string }
 export interface Point { latitude: number; longitude: number }
 export interface Bounds { south: number; north: number; west: number; east: number }
 export interface SearchResult extends Point { name: string; address: string; category: Category; addressParts: AddressParts; bounds?: Bounds | null }
 export interface GroupSelection { groupId: number | null; targetId: number | null; ready: boolean }
-export interface PlaceEntry { place: PlaceInput; visit: VisitInput | null; groupId: number | null; groupPlaceId: number | null; includeNotes: boolean; listIds: number[] }
-export interface PlaceList { id: number; name: string; owned: boolean; publicToken: string | null; placeIds: number[]; emails: string[]; groupIds: number[] }
+export interface PlaceEntry { place: PlaceInput; visit: VisitInput | null; groupId: number | null; groupPlaceId: number | null; includeNotes: boolean; listIds: number[]; includePhotos?: boolean; includeReceipts?: boolean }
+export interface PlaceList { id: number; name: string; owned: boolean; publicToken: string | null; placeIds: number[]; emails: string[]; groupIds: number[]; icon: string }
 export interface ListSite extends Point { id: number; name: string; category: Category; categoryLabel: string; address: string }
-export interface ListContents { name: string; places: ListSite[] }
+export interface ListContents { name: string; places: ListSite[]; icon: string }
 export type PresenceMode = 'OFF' | 'ASK' | 'AUTO'
 export interface Checkin { id: number; placeId: number; checkedAt: string }
 export interface ReverseResult { name: string; address: string; category: Category; addressParts: AddressParts }
 export interface ReviewGroup { id: number; name: string; ownerId: number; inviteCode: string | null; memberCount: number }
 export type ReviewInput = Pick<VisitInput, 'visitedOn' | 'rating' | 'foodRating' | 'atmosphereRating' | 'serviceRating' | 'notes' | 'wouldReturn'>
 export interface SharedReview extends ReviewInput, Point {
+  attachments: Attachment[]
   id: number; senderId: number; senderName: string; recipientId: number | null; recipientName: string | null
   groupPlaceId: number | null; name: string; category: Category; categoryLabel: string; address: string
 }

@@ -11,21 +11,30 @@ export async function refreshCsrf() {
   if (!response.ok) throw new ApiError('No se pudo conectar con el servidor', response.status)
   csrf = await response.json()
 }
-export async function api<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
+async function request(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<Response> {
   if (method !== 'GET' && !csrf) await refreshCsrf()
   const headers: Record<string, string> = {}
   if (csrf && method !== 'GET') headers[csrf.headerName] = csrf.token
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json'
   const response = await fetch(`/api${path}`, {
     method, headers, credentials: 'same-origin', signal,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
   })
   if (!response.ok) {
     const type = response.headers.get('content-type') ?? ''
     const error = type.includes('json') ? await response.json() as { message?: string } : null
     throw new ApiError(error?.message ?? i18n.t('Error del servidor ({{status}})', { status: response.status }), response.status)
   }
+  return response
+}
+export async function api<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await request(path, method, body, signal)
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
+}
+export async function apiBlob(path: string): Promise<Blob> {
+  const response = await request(path)
+  if (!(response.headers.get('content-type') ?? '').includes('application/zip')) throw new ApiError('No se pudo descargar la copia ZIP', response.status)
+  return response.blob()
 }
 export async function login(email: string, password: string): Promise<User> {
   await refreshCsrf()
