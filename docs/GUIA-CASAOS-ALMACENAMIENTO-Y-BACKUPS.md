@@ -1,4 +1,41 @@
-# Entre Sitios en CasaOS: datos en el disco de 4 TB y copias verificadas
+# Entre Sitios en CasaOS: instalación con datos y fotos separados
+
+> **Configuración nueva:** la base va en `/DATA/AppData/entre-sitios`, las fotos y facturas en `/mnt/storage/4tb/hdd/EntreSitios` y las copias locales en `/mnt/storage/4tb/hdd/Backups/entre-sitios`. La guía antigua que aparece más abajo describe otro diseño y **no debe ejecutarse para esta instalación**.
+
+## Pasos para Laura
+
+1. Revisa y sube los cambios de `mapa-java` y después los de `mapa-react`; espera a que ambas publicaciones terminen correctamente. La imagen antigua de la API no acepta los adjuntos separados.
+2. No reinstales todavía. El administrador debe preparar y proteger los tres directorios indicados más abajo: crear carpetas desde el explorador no garantiza que el disco esté montado ni que los permisos sean correctos.
+3. Una vez preparados, importa `deploy/casaos/EntreSitios.casaos.yaml`. El importador de CasaOS no está verificado: comprueba los montajes reales antes de guardar fotos. No uses el puerto 8082 del host, que GamesDatabase ya utiliza; la web de Entre Sitios usa el 9877.
+4. En la API, configura `ADMIN_EMAIL` y, si la cuenta no existe, `ADMIN_INITIAL_PASSWORD` con una contraseña nueva y privada. Para una instalación vacía configura `ALLOW_NEW_DATABASE=true` solo durante el primer arranque y después cámbialo a `false` y recrea la API. Si el primer arranque falla tras crear la base, no borres la base: revisa el error antes de continuar.
+5. Comprueba que puedes iniciar sesión, guardar un sitio con foto y factura y que siguen ahí después de recrear la aplicación. La copia automática está inicialmente desactivada: no la consideres funcionando hasta verificarla y activarla.
+
+**Las facturas y las copias contienen datos privados.** Si los recursos SMB del 4 TB permiten acceso de invitado o fuerzan root, los permisos de Linux no bastan. El administrador debe proteger y probar los recursos antes de instalar. No muevas ni borres la antigua base de `/tmp`; se puede conservar aunque se empiece de cero.
+
+## Preparación técnica para el administrador
+
+Se necesita acceso administrativo al servidor para verificar los montajes y los permisos. CasaOS puede no preservar los bind mounts de sintaxis larga del YAML: confirmar los montajes efectivos con `docker inspect` tras cualquier importación o edición. Si el panel los altera, no seguir con datos reales.
+
+1. Verificar que `/mnt/storage/4tb` es realmente el disco esperado y que `/DATA/AppData` es persistente. Comprobar el espacio disponible. No crear directorios en un punto de montaje vacío.
+2. Crear los tres directorios indicados arriba, propiedad `10001:10001` y modo `0700`. Crear un fichero vacío `.entre-sitios-storage` en los directorios de base y adjuntos, y `.entre-sitios-backups` en el de copias; las marcas deben permanecer en el almacenamiento real. En una instalación vacía no copiar una base anterior.
+3. Revisar **todos** los recursos SMB que puedan alcanzar esas rutas. Excluir efectivamente `EntreSitios` y `entre-sitios` y verificar desde cada recurso, con un archivo canario, que ni listar ni descargar funciona; revisar también `/DATA/AppData`. No continuar si son accesibles a invitados. Una regla global puede quedar anulada por una regla específica del recurso.
+4. Comprobar que los montajes de la API son exactamente:
+
+   | Host | Contenedor |
+   |---|---|
+   | `/DATA/AppData/entre-sitios` | `/app/data` |
+   | `/mnt/storage/4tb/hdd/EntreSitios` | `/app/media` |
+   | `/mnt/storage/4tb/hdd/Backups/entre-sitios` | `/app/backups` |
+
+5. Ejecutar `backup-now` dentro del contenedor API y verificar el ZIP con `verify-backup`; comprobar que contiene los adjuntos. Solo después activar `BACKUP_ENABLED=true` y verificar `backup-status`. El paquete completo debe verificarse y restaurarse en una instancia aislada antes de confiar en él.
+6. La copia cifrada en el 1 TB necesita instalar el script y configurar la clave pública de Laura, marca, montaje, UUID y cron; `deploy/casaos/backup/offsite.conf.example` apunta a la nueva ubicación de copias. Ejecutar y verificar una copia manual, y pedir a Laura que pruebe su descifrado en el PC. No instalar su clave privada en el servidor.
+7. El espejo con `rsync --delete` debe excluir las rutas de base, adjuntos y copias locales sin cifrar; comprobar que no puede borrar el destino de las copias cifradas.
+
+---
+
+# Archivo histórico: guía anterior con base y adjuntos juntos
+
+> **Obsoleta para la configuración nueva.** Las rutas, los pasos B1–B8 y los comandos siguientes corresponden al diseño anterior; no los ejecutes sin adaptarlos. Se conservan como referencia de rescate y recuperación.
 
 Esta guía tiene dos bloques:
 

@@ -1,13 +1,11 @@
-# Entre Sitios: producción en CasaOS con los datos en el disco de 4 TB.
+# Entre Sitios: base en AppData y adjuntos en el disco de 4 TB.
 #
 # Diferencias con ../../EntreSitios.yaml (volumen con nombre, para desarrollo y pruebas):
-#   - /app/data y /app/backups son bind mounts explícitos y NO se crean solos: si el disco no está
-#     montado, Docker no arranca el contenedor en vez de crear una base vacía en otro disco.
-#   - La API exige la marca .entre-sitios-storage en /app/data y que la base exista (STORAGE_REQUIRE_MARKER).
+#   - /app/data, /app/media y /app/backups son bind mounts explícitos que NO se crean solos.
+#   - La API exige .entre-sitios-storage tanto en /app/data como en /app/media.
 #   - La copia automática verificada escribe en /app/backups (marca .entre-sitios-backups).
 #
-# Antes de importar este fichero sigue docs/GUIA-CASAOS-ALMACENAMIENTO-Y-BACKUPS.md: hay que rescatar
-# primero los datos actuales y preparar las carpetas con UID/GID 10001 y permisos 0700.
+# Antes de importar, sigue la guía y prepara los directorios privados con UID/GID 10001.
 # No pongas contraseñas en este fichero: ADMIN_EMAIL y ADMIN_INITIAL_PASSWORD llegan del entorno.
 # Tras importarlo o editarlo en el panel de CasaOS, comprueba los montajes reales con
 #   docker inspect -f '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}' <contenedor-api>
@@ -23,53 +21,59 @@ services:
         condition: service_healthy
     ports:
       - target: 3000
-        published: "9877"
+        published: '9877'
         protocol: tcp
     networks:
       - entre-sitios
     labels:
-      casaos.main: "true"
+      casaos.main: 'true'
       casaos.name: Entre Sitios
       casaos.category: Lifestyle
-      casaos.port: "9877"
+      casaos.port: '9877'
       casaos.description: Mapa personal de listas, sitios, visitas y rutas
       casaos.icon: https://raw.githubusercontent.com/lauraschoerken/mapa-react/master/public/icon.svg
   entre-sitios-api:
     image: ghcr.io/lauraschoerken/mapa-java:latest
     restart: unless-stopped
-    user: "10001:10001"
+    user: '10001:10001'
     stop_grace_period: 60s
     environment:
       BIND_ADDRESS: 0.0.0.0
-      PORT: "8082"
+      PORT: '8082'
       DATA_DIR: /app/data
       DATABASE_URL: jdbc:h2:file:/app/data/mapa;DB_CLOSE_ON_EXIT=FALSE
-      MEDIA_DIR: /app/data/media
-      STORAGE_REQUIRE_MARKER: "true"
-      STORAGE_LABEL: "4 TB"
+      MEDIA_DIR: /app/media
+      STORAGE_REQUIRE_MARKER: 'true'
+      STORAGE_LABEL: 'AppData + 4 TB'
+      ALLOW_NEW_DATABASE: ${ALLOW_NEW_DATABASE:-false}
       BACKUP_DIR: /app/backups
       # Pasa a "true" cuando "backup-now" haya funcionado una vez (paso B6 de la guía).
-      BACKUP_ENABLED: "false"
-      BACKUP_CRON: "0 15 2 * * *"
+      BACKUP_ENABLED: 'false'
+      BACKUP_CRON: '0 15 2 * * *'
       BACKUP_ZONE: UTC
-      BACKUP_RETENTION: "7"
-      BACKUP_MAX_AGE_HOURS: "26"
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      BACKUP_RETENTION: '7'
+      BACKUP_MAX_AGE_HOURS: '26'
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-adminLaura@mapa.com}
       ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     volumes:
       - type: bind
-        source: /mnt/storage/4tb/appdata/entre-sitios
+        source: /DATA/AppData/entre-sitios
         target: /app/data
         bind:
           create_host_path: false
       - type: bind
-        source: /mnt/storage/4tb/app-backups/entre-sitios
+        source: /mnt/storage/4tb/hdd/EntreSitios
+        target: /app/media
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /mnt/storage/4tb/hdd/Backups/entre-sitios
         target: /app/backups
         bind:
           create_host_path: false
     expose:
-      - "8082"
+      - '8082'
     networks:
       - entre-sitios
 
@@ -83,7 +87,7 @@ x-casaos:
   icon: https://raw.githubusercontent.com/lauraschoerken/mapa-react/master/public/icon.svg
   index: /
   is_uncontrolled: false
-  port_map: "9877"
+  port_map: '9877'
   scheme: http
   store_app_id: entre-sitios
   title:

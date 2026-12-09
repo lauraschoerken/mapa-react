@@ -4,7 +4,7 @@
 # No contiene secretos: solo la clave PÚBLICA está en GPG_HOMEDIR. La privada la guarda Laura fuera del servidor.
 
 # Copias verificadas que publica la app (montaje /app/backups del contenedor).
-SOURCE_DIR=/mnt/storage/4tb/app-backups/entre-sitios
+SOURCE_DIR=/mnt/storage/4tb/hdd/Backups/entre-sitios
 
 # Disco físico distinto. DEST_MOUNT debe ser un punto de montaje real; si no está montado no se escribe nada.
 DEST_MOUNT=/mnt/storage/1tb

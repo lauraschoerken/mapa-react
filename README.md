@@ -59,7 +59,7 @@ Para ubicacion en telefonos se necesita **HTTPS**; una IP LAN por HTTP no es un 
 
 ### Produccion en el disco de 4 TB
 
-[deploy/casaos/EntreSitios.casaos.yaml](./deploy/casaos/EntreSitios.casaos.yaml) monta rutas explicitas del host (`/mnt/storage/4tb/appdata/entre-sitios` y `/mnt/storage/4tb/app-backups/entre-sitios`) sin crearlas, exige la marca de almacenamiento y genera copias verificadas del servidor. [deploy/casaos/backup/](./deploy/casaos/backup/) contiene la herramienta del administrador para verificar, extraer y enviar copias cifradas con GPG a otro disco. El procedimiento completo de rescate, migracion, verificacion y reversion esta en [docs/GUIA-CASAOS-ALMACENAMIENTO-Y-BACKUPS.md](./docs/GUIA-CASAOS-ALMACENAMIENTO-Y-BACKUPS.md). Tras importar o editar en CasaOS, comprueba siempre los montajes reales con `docker inspect`.
+[deploy/casaos/EntreSitios.casaos.yaml](./deploy/casaos/EntreSitios.casaos.yaml) separa la base (`/DATA/AppData/entre-sitios`), los adjuntos (`/mnt/storage/4tb/hdd/EntreSitios`) y las copias (`/mnt/storage/4tb/hdd/Backups/entre-sitios`), exige marcas y genera copias verificadas. No lo instales sin preparar y proteger los directorios: las facturas, fotos y copias contienen datos privados. [deploy/casaos/backup/](./deploy/casaos/backup/) contiene la herramienta del administrador para verificar, extraer y enviar copias cifradas con GPG a otro disco. Lee [docs/GUIA-CASAOS-ALMACENAMIENTO-Y-BACKUPS.md](./docs/GUIA-CASAOS-ALMACENAMIENTO-Y-BACKUPS.md) y comprueba los montajes reales tras importar o editar en CasaOS.
 
 Los paquetes GHCR nuevos empiezan privados incluso si el repositorio es publico. Para instalarlos sin login, ambos paquetes deben tener visibilidad **Public** en GitHub Packages; la disponibilidad anonima se comprueba al publicar esta version. No hace falta compilar en CasaOS.
 
@@ -71,7 +71,7 @@ El administrador puede descargar todas las tablas de datos, incluidos hashes de 
 
 El JSON no incluye fotos ni facturas. El panel de administrador muestra tambien el almacenamiento y la ultima copia verificada del servidor.
 
-Las fotos y facturas persisten junto a H2 en `/app/data/media`, dentro del mismo volumen CasaOS. No se envian a proveedores de mapas. Las copias compartidas conservan sus archivos aunque se borre la visita original; salir del grupo revoca el acceso a sus adjuntos. Una lista publica nunca expone fotos ni facturas.
+Por defecto las fotos y facturas persisten junto a H2 en `/app/data/media`; en el perfil de produccion se montan por separado en `/app/media`. No se envian a proveedores de mapas. Las copias compartidas conservan sus archivos aunque se borre la visita original; salir del grupo revoca el acceso a sus adjuntos. Una lista publica nunca expone fotos ni facturas.
 
 Usa **ZIP** para proteger o trasladar todo: el JSON no contiene los bytes de archivos y solo se restaura si siguen presentes en el servidor. La interfaz exige descargar y comprobar una copia ZIP actual antes de restaurar. Los archivos pueden incluir datos financieros, personales y metadatos GPS: revisalos antes de compartir.
 
