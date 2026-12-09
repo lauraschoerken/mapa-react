@@ -1,0 +1,23 @@
+# Configuración del envío cifrado de Entre Sitios a otro disco.
+# Ruta recomendada en el host: /etc/entre-sitios/offsite.conf  (root:root, 0600)
+# Nunca dentro de /mnt/storage/4tb ni de otra carpeta compartida por SMB.
+# No contiene secretos: solo la clave PÚBLICA está en GPG_HOMEDIR. La privada la guarda Laura fuera del servidor.
+
+# Copias verificadas que publica la app (montaje /app/backups del contenedor).
+SOURCE_DIR=/mnt/storage/4tb/app-backups/entre-sitios
+
+# Disco físico distinto. DEST_MOUNT debe ser un punto de montaje real; si no está montado no se escribe nada.
+DEST_MOUNT=/mnt/storage/1tb
+DEST_DIR=/mnt/storage/1tb/CasaOS-EntreSitios
+# Opcional pero recomendado: UUID que muestra «findmnt -n -o UUID --target /mnt/storage/1tb».
+DEST_UUID=
+
+# Huella completa (40 caracteres) de la clave pública de recuperación y su keyring dedicado.
+GPG_RECIPIENT=
+GPG_HOMEDIR=/etc/entre-sitios/gnupg
+
+# Copias cifradas que se conservan (unas 30 diarias) y alerta si la más reciente tiene más de 30 h.
+KEEP=30
+MAX_AGE_HOURS=30
+MIN_FREE_BYTES=1073741824
+LOCK_FILE=/run/lock/entre-sitios-offsite.lock

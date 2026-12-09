@@ -8,7 +8,7 @@ Frontend React/TypeScript de Entre Sitios, basado en el starter del workspace. B
 - Identificacion aproximada al hacer clic, direccion separada y categoria sugerida; guardar solo tras confirmar.
 - Sitios pendientes, visitados, favoritos y recurrentes; filtros por nombre, ciudad, codigo postal, categoria, listas y valoraciones.
 - Visitas con fecha, compania, gasto, experiencia y cuatro notas de 1-10 mediante estrellas. Guardar sitio, valoracion opcional, grupo y listas en una sola operacion.
-- Fotos JPG/PNG y facturas JPG/PNG/PDF por visita, con vista previa y galeria privada: hasta 12 archivos y 8 MB por archivo. Se conservan al editar y se pueden eliminar individualmente. Fotos y facturas solo se comparten si seleccionas sus opciones independientes; los originales conservan sus metadatos.
+- Fotos JPG/PNG y facturas JPG/PNG/PDF por visita, con vista previa y galeria privada: hasta 40 archivos por visita (se pueden añadir en varias tandas) y 8 MB por archivo, con visor a pantalla completa. La portada de cada sitio y de las listas usa tus fotos, nunca las facturas. Se conservan al editar y se pueden eliminar individualmente. Fotos y facturas solo se comparten si seleccionas sus opciones independientes; los originales conservan sus metadatos.
 - Iconos configurables para listas/etiquetas: con filtro se usa su icono; sin filtro, el de la primera lista propia con icono. Sin icono se mantiene el marcador habitual. Los grupos de marcadores siguen funcionando.
 - Listas/etiquetas multiples por sitio, compartidas con usuarios, grupos o enlaces publicos revocables. Se actualizan cada 15 segundos mientras estan visibles. No exponen notas privadas ni valoraciones: estas se comparten mediante visitas/grupos.
 - Rutas de 2-12 paradas en coche o a pie, origen desde tu posicion, finalizacion y notas.
@@ -57,6 +57,10 @@ CasaOS no importa automaticamente el archivo `.env`: completa las variables en s
 
 Para ubicacion en telefonos se necesita **HTTPS**; una IP LAN por HTTP no es un contexto seguro. Configura un reverse proxy del mismo origen y `COOKIE_SECURE=true` cuando uses HTTPS. Los enlaces de listas utilizan la URL desde la que abres la web: no los compartas desde localhost.
 
+### Produccion en el disco de 4 TB
+
+[deploy/casaos/EntreSitios.casaos.yaml](./deploy/casaos/EntreSitios.casaos.yaml) monta rutas explicitas del host (`/mnt/storage/4tb/appdata/entre-sitios` y `/mnt/storage/4tb/app-backups/entre-sitios`) sin crearlas, exige la marca de almacenamiento y genera copias verificadas del servidor. [deploy/casaos/backup/](./deploy/casaos/backup/) contiene la herramienta del administrador para verificar, extraer y enviar copias cifradas con GPG a otro disco. El procedimiento completo de rescate, migracion, verificacion y reversion esta en [docs/GUIA-CASAOS-ALMACENAMIENTO-Y-BACKUPS.md](./docs/GUIA-CASAOS-ALMACENAMIENTO-Y-BACKUPS.md). Tras importar o editar en CasaOS, comprueba siempre los montajes reales con `docker inspect`.
+
 Los paquetes GHCR nuevos empiezan privados incluso si el repositorio es publico. Para instalarlos sin login, ambos paquetes deben tener visibilidad **Public** en GitHub Packages; la disponibilidad anonima se comprueba al publicar esta version. No hace falta compilar en CasaOS.
 
 ## Privacidad y backups
@@ -64,6 +68,8 @@ Los paquetes GHCR nuevos empiezan privados incluso si el repositorio es publico.
 Las contrasenas usan BCrypt y la API valida sesion/CSRF/propietario. Solo se comparten los campos elegidos. Los proveedores reciben consultas y coordenadas necesarias, nunca contrasenas, compania ni diarios. Nominatim/OSRM son servicios publicos limitados, sin garantias de disponibilidad; se muestran sus errores, no rutas o ubicaciones inventadas.
 
 El administrador puede descargar todas las tablas de datos, incluidos hashes de contrasenas, invitaciones y notas privadas. La copia **no esta cifrada**: guardala protegida y cifrala externamente. Revisa los recuentos, descarga y comprueba una copia actual, elige combinar/reemplazar y confirma `RESTAURAR`. Una restauracion fallida revierte la transaccion; una correcta cierra todas las sesiones.
+
+El JSON no incluye fotos ni facturas. El panel de administrador muestra tambien el almacenamiento y la ultima copia verificada del servidor.
 
 Las fotos y facturas persisten junto a H2 en `/app/data/media`, dentro del mismo volumen CasaOS. No se envian a proveedores de mapas. Las copias compartidas conservan sus archivos aunque se borre la visita original; salir del grupo revoca el acceso a sus adjuntos. Una lista publica nunca expone fotos ni facturas.
 

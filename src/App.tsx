@@ -16,7 +16,10 @@ import AdminBackup from './components/AdminBackup'
 import { numericLocale } from './i18n'
 import { api, ApiError, errorMessage, refreshCsrf } from './api'
 import { categories, categoryValue, emptyAddress, ratingDimensions } from './models'
-import type { Checkin, CustomCategory, Directions, Place, PlaceInput, PlaceList, Point, PresenceMode, RatingDimension, SavedRoute, SearchResult, User } from './models'
+import type { Checkin, CustomCategory, Directions, Inbox, Place, PlaceInput, PlaceList, Point, PresenceMode, RatingDimension, SavedRoute, SearchResult, User } from './models'
+
+const emptyInbox: Inbox = { lists: [], groups: [] }
+function loadInbox() { return api<Inbox>('/invitations').catch(() => emptyInbox) }
 
 type CategoryLoad = { available: true; items: CustomCategory[] } | { available: false; message: string }
 async function loadCategories(): Promise<CategoryLoad> {
@@ -48,6 +51,8 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [tab, setTab] = useState<'places' | 'routes' | 'settings' | 'sharing' | 'lists'>('places')
   const [lists, setLists] = useState<PlaceList[]>([])
+  const [inbox, setInbox] = useState<Inbox>(emptyInbox)
+  const [listToOpen, setListToOpen] = useState<number | null>(null)
   const [listFilter, setListFilter] = useState('')
   const [checkins, setCheckins] = useState<Checkin[]>([])
   const [presenceMode, setPresenceMode] = useState<PresenceMode>('OFF')
@@ -103,10 +108,10 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     const epoch = sessionEpoch.current
-    const [nextPlaces, nextRoutes, nextCategories, nextLists, nextCheckins, settings] = await Promise.all([api<Place[]>('/places'), api<SavedRoute[]>('/routes'), loadCategories(), api<PlaceList[]>('/lists'), api<Checkin[]>('/checkins'), api<{ mode: PresenceMode }>('/presence/settings')])
+    const [nextPlaces, nextRoutes, nextCategories, nextLists, nextCheckins, settings, nextInbox] = await Promise.all([api<Place[]>('/places'), api<SavedRoute[]>('/routes'), loadCategories(), api<PlaceList[]>('/lists'), api<Checkin[]>('/checkins'), api<{ mode: PresenceMode }>('/presence/settings'), loadInbox()])
     if (epoch !== sessionEpoch.current) return
     setPlaces(nextPlaces); setRoutes(nextRoutes); setFeaturesReady(nextCategories.available)
-    setLists(nextLists); setCheckins(nextCheckins); setPresenceMode(settings.mode)
+    setLists(nextLists); setCheckins(nextCheckins); setPresenceMode(settings.mode); setInbox(nextInbox)
     if (nextCategories.available) {
       setCustomCategories(nextCategories.items)
       setCategory(current => current.startsWith('CUSTOM:') && !nextCategories.items.some(item => `CUSTOM:${item.id}` === current) ? '' : current)
@@ -120,10 +125,10 @@ export default function App() {
     async function load() {
       setLoading(true)
       try {
-        const [nextPlaces, nextRoutes, nextCategories, nextLists, nextCheckins, settings] = await Promise.all([api<Place[]>('/places'), api<SavedRoute[]>('/routes'), loadCategories(), api<PlaceList[]>('/lists'), api<Checkin[]>('/checkins'), api<{ mode: PresenceMode }>('/presence/settings')])
+        const [nextPlaces, nextRoutes, nextCategories, nextLists, nextCheckins, settings, nextInbox] = await Promise.all([api<Place[]>('/places'), api<SavedRoute[]>('/routes'), loadCategories(), api<PlaceList[]>('/lists'), api<Checkin[]>('/checkins'), api<{ mode: PresenceMode }>('/presence/settings'), loadInbox()])
         if (active) {
           setPlaces(nextPlaces); setRoutes(nextRoutes); setFeaturesReady(nextCategories.available)
-          setLists(nextLists); setCheckins(nextCheckins); setPresenceMode(settings.mode)
+          setLists(nextLists); setCheckins(nextCheckins); setPresenceMode(settings.mode); setInbox(nextInbox)
           if (nextCategories.available) setCustomCategories(nextCategories.items)
           else setError(nextCategories.message)
         }
@@ -133,6 +138,17 @@ export default function App() {
     void load()
     return () => { active = false }
   }, [user])
+
+  useEffect(() => {
+    if (!user) return
+    const timer = setInterval(() => {
+      if (document.hidden) return
+      const epoch = sessionEpoch.current
+      void loadInbox().then(next => { if (epoch === sessionEpoch.current) setInbox(next) })
+    }, 60000)
+    return () => clearInterval(timer)
+  }, [user])
+  const pendingInvites = inbox.lists.length + inbox.groups.length
 
   function startPlace(initial: Partial<PlaceInput> & { id?: number } = {}) {
     setReviewRequested(false)
@@ -147,7 +163,7 @@ export default function App() {
   }
   function closeEditor() { setEditor(null); setDraft(null); setLookupPoint(null); setChoosingPoint(false) }
   function selectPlace(place: Place, review = false) { setReviewRequested(review); setSelected(place); closeEditor(); setTab('places'); setDirections(null); setMapTarget(null); setMobileMap(false) }
-  function switchTab(next: typeof tab) { setMenuOpen(false); setTab(next); setSelected(null); closeEditor(); setDirections(null); setMapTarget(null); setMobileMap(false) }
+  function switchTab(next: typeof tab) { setMenuOpen(false); setTab(next); setSelected(null); closeEditor(); setDirections(null); setMapTarget(null); setMobileMap(false); setListToOpen(null) }
   function locate() {
     setError('')
     if (!navigator.geolocation) { setError('Tu navegador no permite obtener la ubicación'); return }
@@ -196,8 +212,8 @@ export default function App() {
       <div className="rail-brand"><MapPin size={25} /></div>
       <button className={tab === 'places' ? 'active' : ''} title={t('Mis lugares')} aria-label={t('Mis lugares')} onClick={() => switchTab('places')}><Compass size={24} /><span>{t('Lugares')}</span></button>
       <button className={tab === 'routes' ? 'active' : ''} title={t('Mis rutas')} aria-label={t('Mis rutas')} onClick={() => switchTab('routes')}><Route size={24} /><span>{t('Rutas')}</span></button>
-      <button className={tab === 'lists' ? 'active' : ''} title={t('Listas y etiquetas')} aria-label={t('Listas y etiquetas')} onClick={() => switchTab('lists')}><List size={24} /><span>{t('Listas')}</span></button>
-      <button className={tab === 'sharing' ? 'active' : ''} title={t('Compartir')} aria-label={t('Compartir')} onClick={() => switchTab('sharing')}><Share2 size={24} /><span>{t('Compartir')}</span></button>
+      <button className={tab === 'lists' ? 'active' : ''} title={t('Listas y etiquetas')} aria-label={t('Listas y etiquetas')} onClick={() => switchTab('lists')}><List size={24} /><span>{t('Listas')}</span>{!!inbox.lists.length && <i className="nav-badge" aria-label={t(inbox.lists.length === 1 ? '{{count}} invitación' : '{{count}} invitaciones', { count: inbox.lists.length })}>{inbox.lists.length}</i>}</button>
+      <button className={tab === 'sharing' ? 'active' : ''} title={t('Compartir')} aria-label={t('Compartir')} onClick={() => switchTab('sharing')}><Share2 size={24} /><span>{t('Compartir')}</span>{!!inbox.groups.length && <i className="nav-badge" aria-label={t(inbox.groups.length === 1 ? '{{count}} invitación' : '{{count}} invitaciones', { count: inbox.groups.length })}>{inbox.groups.length}</i>}</button>
       <button className={tab === 'settings' ? 'active' : ''} title={t('Ajustes')} aria-label={t('Ajustes')} onClick={() => switchTab('settings')}><Settings size={24} /><span>{t('Ajustes')}</span></button>
       <div className="rail-bottom"><span className="avatar" title={user.displayName}>{user.displayName.slice(0, 1).toUpperCase()}</span><button title={t('Cerrar sesión')} aria-label={t('Cerrar sesión')} onClick={async () => {
         try {
@@ -208,12 +224,12 @@ export default function App() {
           setMinimum(''); setMaximum(''); setDimension('overall'); setOrder('recent')
           setCustomCategories([]); setFeaturesReady(false); setCityQuery(''); setPostalQuery(''); setReviewRequested(false)
           setMapTarget(null); setMobileMap(false)
-          setLists([]); setListFilter(''); setCheckins([]); setPresenceMode('OFF'); setTracking(false); setSearchCenter(null); setMenuOpen(false)
+          setLists([]); setInbox(emptyInbox); setListFilter(''); setCheckins([]); setPresenceMode('OFF'); setTracking(false); setSearchCenter(null); setMenuOpen(false)
         } catch (error) { setError(errorMessage(error)) }
       }}><LogOut size={20} /></button></div>
     </nav>
     <main className="main">
-      <header className="topbar"><button className="icon-button mobile-menu-button" aria-label={t(menuOpen ? 'Cerrar menú' : 'Abrir menú')} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button><div className="brand"><img src="/icon.svg" alt="" />entre sitios<span className="brand-dot">.</span><span className="brand-divider" /><span className="brand-subtitle">{t('Tu mapa, tus historias')}</span></div><div className="topbar-right"><span>{t('Hola,')} <strong>{user.displayName}</strong></span><Preferences /></div></header>
+      <header className="topbar"><button className="icon-button mobile-menu-button" aria-label={t(menuOpen ? 'Cerrar menú' : 'Abrir menú')} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}{!menuOpen && pendingInvites > 0 && <i className="nav-badge">{pendingInvites}</i>}</button><div className="brand"><img src="/icon.svg" alt="" />entre sitios<span className="brand-dot">.</span><span className="brand-divider" /><span className="brand-subtitle">{t('Tu mapa, tus historias')}</span></div><div className="topbar-right"><span>{t('Hola,')} <strong>{user.displayName}</strong></span><Preferences /></div></header>
       {!ratingsAvailable && <div role="status" className="upgrade-notice">{t('Reinicia el backend para activar las nuevas valoraciones. Tus datos se conservan.')}</div>}
       {error && <div role="alert" className="global-error"><span>{t(error)}</span><button className="text-button" onClick={() => { setError(''); refresh().catch(error => setError(errorMessage(error))) }}>{t('Reintentar')}</button><button className="icon-button" aria-label={t('Cerrar error')} onClick={() => setError('')}><X size={16} /></button></div>}
       <div className={`workspace ${mobileMap ? 'show-map' : ''}`}>
@@ -226,12 +242,12 @@ export default function App() {
               const mode = event.target.value as PresenceMode
               api('/presence/settings', 'PUT', { mode }).then(() => setPresenceMode(mode)).catch(error => setError(errorMessage(error)))
             }}><option value="OFF">{t('Desactivada')}</option><option value="ASK">{t('Preguntar antes de registrar')}</option><option value="AUTO">{t('Registrar automáticamente')}</option></select></label><p className="muted small">{t('Solo tras activar Mi ubicación, con la app abierta, precisión de hasta 15 m y 60 segundos casi encima del sitio. No se inventan valoraciones. Si varios sitios son indistinguibles, no se registra ninguno.')}</p>{tracking && <button className="secondary" onClick={() => setTracking(false)}>{t('Detener detección en esta sesión')}</button>}{user.admin && <AdminBackup />}</section></>
-            : tab === 'lists' ? <ListsPanel lists={lists} places={places} onRefresh={refresh} onFocus={(result, id) => {
+            : tab === 'lists' ? <ListsPanel key={listToOpen ?? 'all'} initialId={listToOpen} user={user} invitations={inbox.lists} lists={lists} places={places} onRefresh={refresh} onFocus={(result, id) => {
               const owned = places.find(place => place.id === id)
               if (owned) selectPlace(owned)
               else { setMapTarget(result); setMobileMap(true) }
             }} />
-            : tab === 'sharing' ? <SharingPanel user={user} privatePlaces={places} routes={routes} onRefresh={refresh} initialLink="" near={searchCenter ?? location} />
+            : tab === 'sharing' ? <SharingPanel user={user} invitations={inbox.groups} lists={lists} privatePlaces={places} routes={routes} onRefresh={refresh} onOpenList={id => { switchTab('lists'); setListToOpen(id) }} initialLink="" near={searchCenter ?? location} />
             : selected && !editor ? <PlaceDetail key={selected.id} place={selected} checkins={checkins.filter(checkin => checkin.placeId === selected.id)} reviewRequested={reviewRequested} onGroups={() => switchTab('sharing')} onClose={() => setSelected(null)} onEdit={() => startPlace(selected)} onAdd={() => startPlace()} onChange={refresh} onDelete={() => {
               if (!window.confirm(t('¿Eliminar "{{name}}" y todas sus visitas? Esta acción no se puede deshacer.', { name: selected.name }))) return
               api(`/places/${selected.id}`, 'DELETE').then(async () => { setSelected(null); await refresh() }).catch(error => setError(errorMessage(error)))
@@ -262,7 +278,7 @@ export default function App() {
                     : loading ? <div className="empty-mini"><Compass /><p>{t('Cargando tus lugares…')}</p></div>
                       : !filtered.length ? <div className="empty-state"><div className="empty-art"><MapPin size={36} /><span className="art-dot one" /><span className="art-dot two" /></div><h2>{t(places.length ? 'Aquí no hay sitios todavía' : 'El primer sitio lo eliges tú')}</h2><p>{t(places.length ? 'Prueba otros filtros o busca algo nuevo en el mapa.' : 'Busca tu bar favorito, ese café pendiente o haz clic en el mapa. Tu historia empieza con un lugar.')}</p><button className="primary" onClick={() => startPlace()}><Plus size={17} /> {t('Guardar un lugar')}</button></div>
                         : <><div className="list-count">{t(filtered.length === 1 ? '{{count}} lugar en tu mapa' : '{{count}} lugares en tu mapa', { count: filtered.length })}</div>{filtered.map(place => <article className="place-card" key={place.id}><button className="place-card-main" onClick={() => selectPlace(place)}>
-                          <div className={`place-thumbnail category-${place.category.toLowerCase()}`}><MapPin size={24} /><span>{place.category === 'CUSTOM' ? place.customCategoryName : t(categories[place.category])}</span></div>
+                          <div className={`place-thumbnail category-${place.category.toLowerCase()} ${place.photos?.length ? 'has-photo' : ''}`}>{place.photos?.length ? <img src={place.photos[0]} alt="" loading="lazy" /> : <MapPin size={24} />}<span>{place.category === 'CUSTOM' ? place.customCategoryName : t(categories[place.category])}</span></div>
                           <div className="place-card-info"><div className="place-card-title"><strong>{place.name}</strong>{place.favorite && <Heart size={14} className="favorite-heart" />}</div><p>{place.address || t('Punto elegido en el mapa')}</p><div className="tags"><span className={`tag ${place.status === 'VISITED' ? 'green' : 'orange'}`}>{place.status === 'VISITED' ? <><Check size={11} /> {t('He ido')}</> : t('Quiero ir')}</span>{place.recurrent && <Repeat2 size={14} />}</div><span className="card-rating">{t(ratingDimensions[dimension])}: {place.ratings?.[dimension]?.toLocaleString(numericLocale(), { maximumFractionDigits: 1 }) ?? t(place.ratings == null ? 'Valoraciones no disponibles' : 'Sin valorar')}{place.ratings?.[dimension] != null && '/10'}</span></div><ArrowRight size={15} className="card-arrow" />
                         </button><button className="card-review-action" disabled={!ratingsAvailable} onClick={() => selectPlace(place, true)}><Plus size={13} />{t('Valorar este lugar')}</button></article>)}</>}
                 </div>

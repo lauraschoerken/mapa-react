@@ -9,7 +9,7 @@ import RatingFields from './RatingFields'
 import ShareVisit from './ShareVisit'
 import MapLinks from './MapLinks'
 import { googlePlaceUrl } from '../mapExchange'
-import { MediaGallery, MediaPicker } from './VisitMedia'
+import { MediaGallery, MediaPicker, PhotoLightbox, PhotoStrip } from './VisitMedia'
 import { attachmentData } from '../visitMedia'
 
 export default function PlaceDetail({ place, checkins, reviewRequested, onClose, onEdit, onDelete, onAdd, onChange, onGroups }: {
@@ -39,9 +39,18 @@ export default function PlaceDetail({ place, checkins, reviewRequested, onClose,
   const average = visits.length ? (visits.reduce((sum, visit) => sum + visit.rating, 0) / visits.length).toLocaleString(numericLocale(), { maximumFractionDigits: 1 }) : null
   function openVisit(visit: Partial<Visit>) { setEditing(visit); setSharing(null); setError('') }
   const label = place.category === 'CUSTOM' ? place.customCategoryName : t(categories[place.category])
+  const allPhotos = visits.flatMap(visit => (visit.attachments ?? []).filter(file => file.kind === 'PHOTO'))
+  const coverPhotos = allPhotos.length ? allPhotos : (place.photos ?? []).map(url => ({ url, name: place.name }))
+  const [viewer, setViewer] = useState<number | null>(null)
   return <section className="detail floating-panel">
     <div className="detail-top"><button className="text-button" onClick={onClose}><ArrowLeft size={17} /> {t('Mis lugares')}</button><div><button className="small-button add-place" onClick={onAdd} aria-label={t('Añadir otro lugar')} title={t('Añadir otro lugar')}><Plus size={18} /></button><button className="icon-button" onClick={onEdit} aria-label={t('Editar lugar')}><Pencil size={17} /></button><button className="icon-button danger" onClick={onDelete} aria-label={t('Eliminar lugar')}><Trash2 size={17} /></button></div></div>
-    <div className={`place-cover category-${place.category.toLowerCase()}`}><span>{label}</span><div className="cover-symbol">{place.category === 'NATURE' ? '♧' : place.category === 'CAFE' ? '☕' : '⌖'}</div><span className="cover-caption">{t('UN LUGAR, MUCHAS HISTORIAS')}</span></div>
+    {coverPhotos.length ? <button type="button" className="place-cover photo-cover" onClick={() => setViewer(0)} aria-label={t('Ver fotos')}>
+      <img src={coverPhotos[0].url} alt={place.name} />
+      <span>{label}</span>
+      {coverPhotos.length > 1 && <span className="cover-count">{t('{{count}} fotos', { count: coverPhotos.length })}</span>}
+    </button> : <div className={`place-cover category-${place.category.toLowerCase()}`}><span>{label}</span><div className="cover-symbol">{place.category === 'NATURE' ? '♧' : place.category === 'CAFE' ? '☕' : '⌖'}</div><span className="cover-caption">{t('UN LUGAR, MUCHAS HISTORIAS')}</span></div>}
+    {viewer !== null && <PhotoLightbox photos={coverPhotos} index={viewer} onClose={() => setViewer(null)} />}
+    {coverPhotos.length > 1 && <div className="detail-photos"><PhotoStrip photos={coverPhotos} limit={6} /></div>}
     <div className="detail-content">
       <div className="tags"><span className={`tag ${place.status === 'VISITED' ? 'green' : 'orange'}`}>{t(place.status === 'VISITED' ? 'Ya he ido' : 'Quiero ir')}</span>{place.favorite && <span className="tag"><Heart size={12} /> {t('Favorito')}</span>}{place.recurrent && <span className="tag"><Repeat2 size={12} /> {t('Recurrente')}</span>}</div>
       <h2>{place.name}</h2><p className="muted">{place.address || `${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)}`}</p>
@@ -74,7 +83,7 @@ export default function PlaceDetail({ place, checkins, reviewRequested, onClose,
         <div className="form-row"><label>{t('Cuándo')}<input name="date" type="date" required max={today()} defaultValue={editing.visitedOn ?? today()} /></label><label>{t('Gasto (€)')}<input name="cost" type="number" min={0} max={99999999.99} step="0.01" defaultValue={editing.cost ?? ''} placeholder={t('Opcional')} /></label></div>
         <label>{t('Con quién')}<input name="companions" maxLength={250} defaultValue={editing.companions} placeholder={t('Con amigos, con Ana, a solas…')} /></label>
         <label>{t('Tu experiencia')}<textarea name="notes" maxLength={4000} rows={3} defaultValue={editing.notes} placeholder={t('La comida, el trato, el ambiente. Sin filtros.')} /></label>
-        <MediaPicker />
+        <MediaPicker existing={editing.attachments?.length ?? 0} />
         {!!editing.attachments?.length && <p className="muted small">{t('Los adjuntos existentes se conservan. Puedes eliminarlos desde la visita.')}</p>}
         <label className="checkbox"><input name="return" type="checkbox" defaultChecked={editing.wouldReturn ?? true} /> {t('Volvería a este sitio')}</label>
         <div className="form-actions"><button type="button" className="secondary" onClick={() => setEditing(null)} disabled={busy}>{t('Cancelar')}</button><button className="primary" disabled={busy || place.ratings == null}>{t(busy ? 'Guardando…' : 'Guardar recuerdo')}</button></div>

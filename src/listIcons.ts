@@ -20,7 +20,16 @@ export const listIcons = {
 function isIcon(value: string): value is keyof typeof listIcons {
   return Object.prototype.hasOwnProperty.call(listIcons, value)
 }
-export function iconSymbol(value: string | undefined) { return value && isIcon(value) ? listIcons[value].symbol : '' }
+export const iconSuggestions = ['🍣', '🍕', '🍔', '🌮', '🍜', '🥐', '🍷', '🍺', '🍸', '🧁', '🍰', '🛒', '👗', '📚', '🎮', '🎭', '🎵', '🏛️', '🏖️', '⛰️', '🌸', '🐶', '👶', '💼', '💎', '🔥', '🎉', '🇯🇵', '🇮🇹', '🇪🇸']
+export function isCustomIcon(value: string) {
+  const points = Array.from(value).map(point => point.codePointAt(0) ?? 0)
+  return value.length > 0 && value.length <= 16 && points.length <= 8 && !/[\s\p{L}\p{N}\p{Cc}]/u.test(value)
+    && points.every(point => point >= 0x80) && points.some(point => point >= 0x2100)
+}
+export function iconSymbol(value: string | undefined) {
+  if (!value) return ''
+  return isIcon(value) ? listIcons[value].symbol : isCustomIcon(value) ? value : ''
+}
 export function mapListIcon(placeId: number, lists: PlaceList[], filter: string) {
   const list = filter ? lists.find(list => String(list.id) === filter && list.placeIds.includes(placeId))
     : lists.find(list => list.owned && list.placeIds.includes(placeId) && iconSymbol(list.icon))

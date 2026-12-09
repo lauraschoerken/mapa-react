@@ -22,6 +22,9 @@ test('list marker prefers filtered list, otherwise first owned matching icon, wi
   assert.equal(mapListIcon(20, lists, '2'), '')
   assert.equal(mapListIcon(99, lists, ''), '')
   assert.equal(iconSymbol('<img onerror=alert(1)>'), '')
+  assert.equal(iconSymbol('🍣'), '🍣')
+  assert.equal(iconSymbol('🇯🇵'), '🇯🇵')
+  for (const invalid of ['abc', '🍣a', '🍣 🍕', '1️⃣', '€', '🍣🍣🍣🍣🍣🍣🍣🍣🍣']) assert.equal(iconSymbol(invalid), '', invalid)
 })
 test('multipart visit payload keeps photo and receipt files separate, including invalid empty files for server validation', async () => {
   const form = new FormData()

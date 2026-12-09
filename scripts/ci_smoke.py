@@ -156,7 +156,7 @@ def verify(base, password):
     recipient.request("GET", "/admin/backup", status=403)
     snapshot = admin.request("GET", "/admin/backup")
     assert snapshot["format"] == "entre-sitios-backup"
-    assert snapshot["version"] == 2 and len(snapshot["tables"]) == 17
+    assert snapshot["version"] == 3 and len(snapshot["tables"]) == 18
     return owner, recipient, admin
 
 
@@ -235,7 +235,17 @@ def seed(base, password):
     assert len(public["places"]) == 1
     assert "QA private" not in json.dumps(public)
     assert "ratings" not in json.dumps(public)
-    recipient.request("GET", f"/lists/{first_list}")
+    recipient.request("GET", f"/lists/{first_list}", status=404)
+    inbox = recipient.request("GET", "/invitations")
+    assert [item["id"] for item in inbox["lists"]] == [first_list]
+    recipient.request("POST", f"/invitations/lists/{first_list}", {"accept": True}, status=204)
+    assert recipient.request("GET", "/invitations")["lists"] == []
+    shared = recipient.request("GET", f"/lists/{first_list}")
+    review = shared["places"][0]["reviews"][0]
+    assert review["rating"] == 2 and review["foodRating"] == 1
+    assert "QA companions" not in json.dumps(shared) and "12.34" not in json.dumps(shared)
+    assert [file["kind"] for file in review["photos"]] == ["PHOTO"]
+    assert recipient.request("GET", review["photos"][0]["url"].removeprefix("/api"), raw=True).startswith(b"\x89PNG")
     recipient.request("PUT", f"/lists/{first_list}", {"name": "Forbidden"}, status=404)
     owner.request("POST", f"/lists/{first_list}/places",
                   {"placeId": shop["id"]}, status=204)

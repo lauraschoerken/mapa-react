@@ -23,7 +23,7 @@ export interface Ratings {
   service: number | null
 }
 export type RatingDimension = Exclude<keyof Ratings, 'visitCount'>
-export interface Place extends PlaceInput { id: number; ratings: Ratings; customCategoryName: string | null }
+export interface Place extends PlaceInput { id: number; ratings: Ratings; customCategoryName: string | null; photos?: string[] }
 export interface VisitInput {
   visitedOn: string
   rating: number
@@ -44,9 +44,20 @@ export interface Bounds { south: number; north: number; west: number; east: numb
 export interface SearchResult extends Point { name: string; address: string; category: Category; addressParts: AddressParts; bounds?: Bounds | null }
 export interface GroupSelection { groupId: number | null; targetId: number | null; ready: boolean }
 export interface PlaceEntry { place: PlaceInput; visit: VisitInput | null; groupId: number | null; groupPlaceId: number | null; includeNotes: boolean; listIds: number[]; includePhotos?: boolean; includeReceipts?: boolean }
-export interface PlaceList { id: number; name: string; owned: boolean; publicToken: string | null; placeIds: number[]; emails: string[]; groupIds: number[]; icon: string }
-export interface ListSite extends Point { id: number; name: string; category: Category; categoryLabel: string; address: string }
-export interface ListContents { name: string; places: ListSite[]; icon: string }
+export type MemberState = 'PENDING' | 'ACCEPTED'
+export interface ListMember { userId: number; email: string; name: string; state: MemberState }
+export interface PlaceList {
+  id: number; name: string; owned: boolean; publicToken: string | null; placeIds: number[]; emails: string[]; groupIds: number[]; icon: string
+  ownerName: string; members: ListMember[]; access: 'OWNER' | 'DIRECT' | 'GROUP'
+}
+export interface ListReview extends Pick<VisitInput, 'visitedOn' | 'rating' | 'foodRating' | 'atmosphereRating' | 'serviceRating' | 'notes' | 'wouldReturn'> { photos: Attachment[] }
+export interface ListSite extends Point { id: number; name: string; category: Category; categoryLabel: string; address: string; rating: number | null; photos: string[]; reviews: ListReview[] }
+export interface ListContents { name: string; places: ListSite[]; icon: string; ownerName: string | null }
+export interface ListInvitation { id: number; name: string; icon: string; ownerName: string; placeCount: number }
+export interface GroupInvitation { id: number; name: string; ownerName: string; memberCount: number }
+export interface Inbox { lists: ListInvitation[]; groups: GroupInvitation[] }
+export interface GroupList { id: number; name: string; icon: string; ownerName: string; placeCount: number; owned: boolean }
+export interface GroupDetails { members: { userId: number; name: string; owner: boolean }[]; pending: { userId: number; email: string; name: string }[]; lists: GroupList[] }
 export type PresenceMode = 'OFF' | 'ASK' | 'AUTO'
 export interface Checkin { id: number; placeId: number; checkedAt: string }
 export interface ReverseResult { name: string; address: string; category: Category; addressParts: AddressParts }

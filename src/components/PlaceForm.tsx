@@ -7,8 +7,7 @@ import { today } from '../models'
 import { api, errorMessage } from '../api'
 import RatingFields from './RatingFields'
 import GroupPicker from './GroupPicker'
-import ListIconPicker from './ListIconPicker'
-import { iconSymbol } from '../listIcons'
+import ListSelector from './ListSelector'
 import { MediaConsent, MediaPicker } from './VisitMedia'
 import { attachmentData } from '../visitMedia'
 
@@ -121,19 +120,11 @@ export default function PlaceForm({ initial, point, lookupPoint, customCategorie
       <div className="form-row" key={`${point?.latitude}-${point?.longitude}`}><label>{t('Latitud')}<input name="latitude" type="number" step="any" min="-90" max="90" required defaultValue={point?.latitude ?? initial.latitude} /></label><label>{t('Longitud')}<input name="longitude" type="number" step="any" min="-180" max="180" required defaultValue={point?.longitude ?? initial.longitude} /></label></div>
       <label>{t('Una nota para ti')}<textarea name="notes" rows={3} maxLength={4000} defaultValue={initial.notes} placeholder={t('Por qué lo guardas, qué quieres probar…')} /></label>
       <div className="check-row"><label><input name="favorite" type="checkbox" defaultChecked={initial.favorite} /> {t('Favorito')}</label><label><input name="recurrent" type="checkbox" defaultChecked={initial.recurrent} /> {t('Sitio recurrente')}</label></div>
-      <fieldset className="list-picker"><legend>{t('Listas y etiquetas')}</legend>
-        {lists.filter(list => list.owned).map(list => <label className="checkbox" key={list.id}><input type="checkbox" name="listIds" value={list.id} checked={chosenLists.includes(list.id)} onChange={event => setChosenLists(current => event.target.checked ? [...current, list.id] : current.filter(id => id !== list.id))        } />{iconSymbol(list.icon)} {list.name}</label>)}
-        <label>{t('Nueva lista')}<input name="newList" maxLength={120} /></label>
-        <ListIconPicker />
-        <button className="secondary" type="button" onClick={async event => {
-          const form = event.currentTarget.form
-          const input = form?.elements.namedItem('newList')
-          if (!form || !(input instanceof HTMLInputElement) || !input.value.trim()) { setError('Revisa el nombre de la lista'); return }
-          setBusy(true); setError('')
-          try { const id = await api<number>('/lists', 'POST', { name: input.value.trim(),           icon: String(new FormData(form).get('icon')) }); await onListsChange(); setChosenLists(current => current.includes(id) ? current : [...current, id]); input.value = '' }
-          catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
-        }}>{t('Crear lista')}</button>
-      </fieldset>
+      <ListSelector lists={lists} chosen={chosenLists} onChange={setChosenLists} disabled={busy} onCreate={async (listName, icon) => {
+        setBusy(true); setError('')
+        try { const id = await api<number>('/lists', 'POST', { name: listName, icon }); await onListsChange(); setChosenLists(current => current.includes(id) ? current : [...current, id]) }
+        catch (error) { setError(errorMessage(error)); throw error } finally { setBusy(false) }
+      }} />
       <section className="form-section">
         <label className="checkbox"><input type="checkbox" checked={withReview} onChange={event => setWithReview(event.target.checked)} />{t('Añadir una valoración ahora')}</label>
         {withReview && <>

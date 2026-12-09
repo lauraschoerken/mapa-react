@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MediaGallery } from './VisitMedia'
-import { ArrowLeft, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, List as ListIcon, Plus, RefreshCw, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { api, errorMessage } from '../api'
-import type { GroupPlace, Place, Point, ReviewGroup, ReviewInput, SavedRoute, SharedReview, User } from '../models'
+import type { GroupDetails, GroupInvitation, GroupPlace, Place, PlaceList, Point, ReviewGroup, ReviewInput, SavedRoute, SharedReview, User } from '../models'
+import { iconSymbol } from '../listIcons'
 import { categories, detailedRatings, ratingDimensions, today } from '../models'
 import { formatVisitDate, numericLocale } from '../i18n'
 import RatingFields from './RatingFields'
 import MapsExchange from './MapsExchange'
 
-export default function SharingPanel({ user, privatePlaces, routes, onRefresh, initialLink, near }: {
-  user: User; privatePlaces: Place[]; routes: SavedRoute[]; onRefresh: () => Promise<void>; initialLink: string; near: Point | null
+export default function SharingPanel({ user, invitations = [], lists = [], privatePlaces, routes, onRefresh, onOpenList, initialLink, near }: {
+  user: User; invitations?: GroupInvitation[]; lists?: PlaceList[]; privatePlaces: Place[]; routes: SavedRoute[]; onRefresh: () => Promise<void>
+  onOpenList?: (id: number) => void; initialLink: string; near: Point | null
 }) {
   const { t } = useTranslation()
+  const [details, setDetails] = useState<GroupDetails | null>(null)
+  const [invite, setInvite] = useState('')
   const [groups, setGroups] = useState<ReviewGroup[]>([])
   const [shared, setShared] = useState<SharedReview[]>([])
   const [selected, setSelected] = useState<ReviewGroup | null>(null)
@@ -36,10 +40,12 @@ export default function SharingPanel({ user, privatePlaces, routes, onRefresh, i
     const [nextGroups, nextShared] = await Promise.all([api<ReviewGroup[]>('/groups'), api<SharedReview[]>('/shared')])
     setGroups(nextGroups); setShared(nextShared)
     if (groupId !== undefined) {
-      setPlaces(await api<GroupPlace[]>(`/groups/${groupId}/places`))
+      const [nextPlaces, nextDetails] = await Promise.all([api<GroupPlace[]>(`/groups/${groupId}/places`), api<GroupDetails>(`/groups/${groupId}/details`)])
+      setPlaces(nextPlaces); setDetails(nextDetails)
       setSelected(nextGroups.find(group => group.id === groupId) ?? null)
     }
   }
+  async function refreshAfter(action: Promise<unknown>, groupId: number) { await action; await refresh(groupId); await onRefresh() }
   async function run(action: () => Promise<void>) {
     setBusy(true); setError('')
     try { await action() } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
@@ -66,13 +72,48 @@ export default function SharingPanel({ user, privatePlaces, routes, onRefresh, i
     <p className="muted">{t('Tus lugares siguen siendo privados. Comparte solo las visitas que elijas.')}</p>
     {error && <div className="form-error" role="alert">{t(error)}</div>}
     {selected ? <>
-      <button className="text-button" disabled={busy} onClick={() => { setSelected(null); setPlaces([]); setReviewing(null) }}><ArrowLeft size={16} />{t('Mis grupos')}</button>
-      <h3>{selected.name}</h3><p className="muted small">{t(selected.memberCount === 1 ? '{{count}} miembro' : '{{count}} miembros', { count: selected.memberCount })}</p>
-      {selected.inviteCode && <div className="reverse-result"><label>{t('Código de invitación')}<input readOnly value={selected.inviteCode} onFocus={event => event.currentTarget.select()} /></label><p className="muted small">{t('Envía este código en privado. Solo el creador puede generar invitaciones.')}</p><button className="text-button" disabled={busy} onClick={() => {
-        if (!window.confirm(t('¿Renovar el código? El anterior dejará de funcionar.'))) return
-        void run(async () => { await api(`/groups/${selected.id}/invite`, 'POST'); await refresh(selected.id) })
-      }}>{t('Renovar invitación')}</button></div>}
-      <p className="muted small">{t('Puedes añadir sitios desde el formulario de alta, con o sin valoración. Los miembros pueden valorarlos sin modificar tu diario privado.')}</p>
+      <button className="text-button" disabled={busy} onClick={() => { setSelected(null); setPlaces([]); setDetails(null); setReviewing(null) }}><ArrowLeft size={16} />{t('Mis grupos')}</button>
+      <div className="list-hero"><span className="list-hero-icon"><Users size={22} /></span><div><h2>{selected.name}</h2><p className="muted small">{t(selected.memberCount === 1 ? '{{count}} miembro' : '{{count}} miembros', { count: selected.memberCount })}{selected.ownerId === user.id && ` · ${t('Lo creaste tú')}`}</p></div></div>
+
+      <section className="form-section"><h3><Users size={16} /> {t('Miembros')}</h3>
+        {details?.members.map(member => <div className="member-row" key={member.userId}>
+          <span className="avatar small">{member.name.slice(0, 1).toUpperCase()}</span><span><strong>{member.name}</strong>{member.owner && <small>{t('Creador')}</small>}</span>
+          {selected.ownerId === user.id && !member.owner && <button className="icon-button" disabled={busy} aria-label={t('Quitar del grupo')} onClick={() => {
+            if (window.confirm(t('¿Quitar a {{name}} del grupo?', { name: member.name }))) void run(() => refreshAfter(api(`/groups/${selected.id}/members/${member.userId}`, 'DELETE'), selected.id))
+          }}><X size={15} /></button>}
+        </div>)}
+        {details?.pending.map(member => <div className="member-row" key={`p-${member.userId}`}>
+          <span className="avatar small muted">?</span><span><strong>{member.name}</strong><small>{member.email}</small></span><span className="tag orange">{t('Pendiente')}</span>
+          <button className="icon-button" disabled={busy} aria-label={t('Cancelar invitación')} onClick={() => void run(() => refreshAfter(api(`/groups/${selected.id}/invitations/${member.userId}`, 'DELETE'), selected.id))}><X size={15} /></button>
+        </div>)}
+        {selected.ownerId === user.id && <>
+          <form className="inline-form" onSubmit={event => {
+            event.preventDefault()
+            void run(async () => { await api(`/groups/${selected.id}/invitations`, 'POST', { email: invite.trim() }); setInvite(''); await refresh(selected.id) })
+          }}><input type="email" required maxLength={254} value={invite} onChange={event => setInvite(event.target.value)} placeholder={t('correo@ejemplo.com')} aria-label={t('Correo de la persona')} /><button className="primary" disabled={busy}><UserPlus size={15} />{t('Invitar')}</button></form>
+          {selected.inviteCode && <details className="exchange-help"><summary>{t('O comparte un código de invitación')}</summary><div className="reverse-result"><input readOnly value={selected.inviteCode} aria-label={t('Código de invitación')} onFocus={event => event.currentTarget.select()} /><p className="muted small">{t('Quien tenga el código entra directamente. Envíalo en privado.')}</p><button className="text-button" disabled={busy} onClick={() => {
+            if (!window.confirm(t('¿Renovar el código? El anterior dejará de funcionar.'))) return
+            void run(async () => { await api(`/groups/${selected.id}/invite`, 'POST'); await refresh(selected.id) })
+          }}>{t('Renovar invitación')}</button></div></details>}
+        </>}
+      </section>
+
+      <section className="form-section"><h3><ListIcon size={16} /> {t('Listas del grupo')}</h3>
+        <p className="muted small">{t('Todo el grupo ve estas listas, con sus reseñas y fotos, y se actualizan solas.')}</p>
+        {details?.lists.map(list => <div className="member-row" key={list.id}>
+          <span className="list-hero-icon small">{iconSymbol(list.icon) || '📋'}</span>
+          <button type="button" className="link-like" onClick={() => onOpenList?.(list.id)}><strong>{list.name}</strong><small>{t(list.placeCount === 1 ? '{{count}} sitio' : '{{count}} sitios', { count: list.placeCount })} · {list.ownerName}</small></button>
+          {(list.owned || selected.ownerId === user.id) && <button className="icon-button" disabled={busy} aria-label={t('Quitar del grupo')} onClick={() => void run(() => refreshAfter(api(`/groups/${selected.id}/lists/${list.id}`, 'DELETE'), selected.id))}><X size={15} /></button>}
+        </div>)}
+        {details && !details.lists.length && <p className="muted small">{t('Ninguna lista todavía.')}</p>}
+        {lists.some(list => list.owned && !details?.lists.some(item => item.id === list.id)) && <label>{t('Añadir una de mis listas')}<select value="" disabled={busy} onChange={event => {
+          const listId = Number(event.target.value)
+          if (listId) void run(() => refreshAfter(api(`/groups/${selected.id}/lists`, 'POST', { listId }), selected.id))
+        }}><option value="">{t('Elige una lista')}</option>{lists.filter(list => list.owned && !details?.lists.some(item => item.id === list.id)).map(list => <option key={list.id} value={list.id}>{iconSymbol(list.icon)} {list.name}</option>)}</select></label>}
+      </section>
+
+      <h3>{t('Sitios valorados en el grupo')}</h3>
+      <p className="muted small">{t('Al guardar un sitio, en «Añadir también a un grupo» puedes traerlo aquí. Cada miembro añade su propia nota sin tocar tu diario privado.')}</p>
       {!places.length && <p className="muted">{t('Este grupo aún no tiene sitios compartidos.')}</p>}
       {places.map(place => <article className="group-place" key={place.id}>
         <h3>{place.name}</h3><p className="muted small">{place.category === 'CUSTOM' ? place.categoryLabel : t(categories[place.category])} · {place.address || `${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)}`}</p>
@@ -99,9 +140,25 @@ export default function SharingPanel({ user, privatePlaces, routes, onRefresh, i
       <button className="text-button danger" disabled={busy} onClick={() => {
         const own = selected.ownerId === user.id
         if (!window.confirm(t(own ? '¿Eliminar el grupo y sus valoraciones? Tus visitas privadas se conservan.' : '¿Salir del grupo? Tus valoraciones compartidas permanecen hasta que las retires.'))) return
-        void run(async () => { await api(`/groups/${selected.id}${own ? '' : '/membership'}`, 'DELETE'); await refresh(); setSelected(null); setPlaces([]) })
+        void run(async () => { await api(`/groups/${selected.id}${own ? '' : '/membership'}`, 'DELETE'); await refresh(); await onRefresh(); setSelected(null); setPlaces([]); setDetails(null) })
       }}>{t(selected.ownerId === user.id ? 'Eliminar grupo' : 'Salir del grupo')}</button>
     </> : <>
+      {invitations.length > 0 && <div className="invitation-box"><h3>{t('Invitaciones a grupos')}</h3>
+        {invitations.map(item => <div className="invitation" key={item.id}>
+          <span className="list-hero-icon small"><Users size={16} /></span>
+          <span><strong>{item.name}</strong><small>{t(item.memberCount === 1 ? '{{name}} te invita · {{count}} miembro' : '{{name}} te invita · {{count}} miembros', { name: item.ownerName, count: item.memberCount })}</small></span>
+          <button className="icon-button" disabled={busy} aria-label={t('Rechazar')} title={t('Rechazar')} onClick={() => void run(async () => { await api(`/invitations/groups/${item.id}`, 'POST', { accept: false }); await onRefresh() })}><X size={16} /></button>
+          <button className="small-button" disabled={busy} onClick={() => void run(async () => { await api(`/invitations/groups/${item.id}`, 'POST', { accept: true }); await onRefresh(); await refresh(item.id) })}><Check size={15} />{t('Aceptar')}</button>
+        </div>)}
+      </div>}
+      <details className="group-explainer" open={!groups.length ? true : undefined}><summary>{t('¿Qué es un grupo?')}</summary>
+        <ul>
+          <li>{t('Un grupo es un círculo de personas (familia, amigas, pareja…) con quien compartes de forma continua.')}</li>
+          <li>{t('Metes listas en el grupo y todos las ven con sus reseñas y fotos, actualizadas al momento.')}</li>
+          <li>{t('También podéis valorar juntos un mismo sitio: cada uno pone su nota y se ve la media del grupo.')}</li>
+          <li>{t('Para enviar una sola valoración a una persona concreta, usa «Compartir esta visita» desde el sitio.')}</li>
+        </ul>
+      </details>
       <div className="section-title"><h3>{t('Mis grupos')}</h3><button className="small-button" onClick={() => setCreating(!creating)}><Plus size={16} />{t('Crear grupo')}</button></div>
       {creating && <form onSubmit={event => {
         event.preventDefault(); const data = new FormData(event.currentTarget)
