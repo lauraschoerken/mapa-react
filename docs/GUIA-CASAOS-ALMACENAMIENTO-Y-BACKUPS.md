@@ -52,13 +52,13 @@ Comprobación: los dos workflows en verde y dos digests `sha256:` anotados.
 Las copias que salen del servidor hacia otro disco van cifradas para **tu** clave. Tú guardas la privada; el servidor solo tiene la pública.
 
 1. Instala Gpg4win (<https://gpg4win.org>), o usa el `gpg` que trae Git for Windows.
-2. En PowerShell:
+2. En PowerShell (si ya creaste la clave, omite `--quick-gen-key`):
 
    ```powershell
-   gpg --quick-gen-key "Entre Sitios recuperación" default default 3y
-   gpg --list-keys --with-colons "Entre Sitios recuperación" | Select-String '^fpr' | Select-Object -First 1
-   gpg --armor --export "Entre Sitios recuperación" > entre-sitios-recuperacion.pub.asc
-   gpg --armor --export-secret-keys "Entre Sitios recuperación" > entre-sitios-recuperacion.PRIVADA.asc
+   & "C:\Program Files\GnuPG\bin\gpg.exe" --quick-gen-key "Entre Sitios Recuperacion" default default 3y
+   & "C:\Program Files\GnuPG\bin\gpg.exe" --fingerprint "Entre Sitios Recuperacion"
+   & "C:\Program Files\GnuPG\bin\gpg.exe" --armor --output entre-sitios-recuperacion.pub.asc --export "Entre Sitios Recuperacion"
+   & "C:\Program Files\GnuPG\bin\gpg.exe" --armor --output entre-sitios-recuperacion.PRIVADA.asc --export-secret-keys "Entre Sitios Recuperacion"
    ```
 
    - Usa `default default` (no solo `ed25519`): hace falta una subclave de **cifrado**.
@@ -66,12 +66,12 @@ Las copias que salen del servidor hacia otro disco van cifradas para **tu** clav
 3. Guarda `entre-sitios-recuperacion.PRIVADA.asc` y el certificado de revocación (Gpg4win lo crea en `%APPDATA%\gnupg\openpgp-revocs.d\`) **fuera del servidor**: por ejemplo en un USB cifrado guardado en casa y en tu gestor de contraseñas. Nunca en el NAS ni en GitHub.
 4. Entrega al administrador **solo** `entre-sitios-recuperacion.pub.asc` y la huella (`fpr`, 40 caracteres).
 
-Comprobación: `gpg --list-secret-keys "Entre Sitios recuperación"` muestra la clave en tu PC, y el administrador confirma la misma huella.
+Comprobación: `& "C:\Program Files\GnuPG\bin\gpg.exe" --list-secret-keys "Entre Sitios Recuperacion"` muestra la clave en tu PC, y el administrador confirma la misma huella.
 
 ### A3. Decidir la cuenta administradora
 
 - Si ya tienes cuenta en Entre Sitios, el administrador solo necesita ese correo para `ADMIN_EMAIL` (sin contraseña).
-- Si quieres una cuenta nueva solo para administrar, el administrador además pondrá `ADMIN_INITIAL_PASSWORD` **solo en el primer arranque** (10–72 caracteres) y la quitará después.
+- Si quieres una cuenta nueva solo para administrar, el administrador además pondrá `ADMIN_INITIAL_PASSWORD` **solo al crearla** (mínimo 10 caracteres y máximo 72 bytes UTF-8) y la quitará después. Si la cuenta ya existe, se conserva su contraseña y `ADMIN_INITIAL_PASSWORD` no la cambia.
 - Pásaselo por un canal privado. **No lo escribas en ningún YAML del repositorio.**
 
 ### A4. Después de la migración (navegador)
