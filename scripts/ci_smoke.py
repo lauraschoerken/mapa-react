@@ -156,7 +156,7 @@ def verify(base, password):
     recipient.request("GET", "/admin/backup", status=403)
     snapshot = admin.request("GET", "/admin/backup")
     assert snapshot["format"] == "entre-sitios-backup"
-    assert snapshot["version"] == 3 and len(snapshot["tables"]) == 18
+    assert snapshot["version"] == 4 and len(snapshot["tables"]) == 18
     return owner, recipient, admin
 
 
@@ -168,7 +168,7 @@ def seed(base, password):
     assert not list(anonymous.cookies), "Health probe created a session"
     anonymous.request("GET", "/places", status=401)
     anonymous.request(
-        "POST", "/auth/register",
+        "POST", "/admin/users",
         {"email": OWNER, "displayName": "QA owner", "password": password},
         status=403, csrf=False,
     )
@@ -181,11 +181,18 @@ def seed(base, password):
     for client, email, name in (
         (owner, OWNER, "QA owner"), (recipient, RECIPIENT, "QA recipient")
     ):
-        client.request(
-            "POST", "/auth/register",
+        admin.request(
+            "POST", "/admin/users",
             {"email": email, "displayName": name, "password": password}, status=201,
         )
         assert client.login(email, password)["admin"] is False
+    owner.request("PATCH", "/auth/me", {"displayName": "QA owner", "username": "QAowner"})
+    second = Client(base)
+    assert second.login("qaOWNER", password)["email"] == OWNER
+    assert len(owner.request("GET", "/auth/sessions")) == 2
+    assert owner.request("DELETE", "/auth/sessions")["closed"] == 1
+    second.request("GET", "/auth/me", status=401)
+    owner.request("GET", "/admin/users", status=403)
     assert admin.login(ADMIN, password)["admin"] is True
     category = owner.request("POST", "/categories", {"name": "QA category"}, status=201)
     first_list = owner.request("POST", "/lists", {"name": "QA No volver"})

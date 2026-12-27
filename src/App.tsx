@@ -13,6 +13,8 @@ import MapSearch from './components/MapSearch'
 import ListsPanel, { PublicList } from './components/ListsPanel'
 import PresenceDetection from './components/PresenceDetection'
 import AdminBackup from './components/AdminBackup'
+import AdminUsers from './components/AdminUsers'
+import AccountPanel from './components/AccountPanel'
 import { numericLocale } from './i18n'
 import { api, ApiError, errorMessage, refreshCsrf } from './api'
 import { categories, categoryValue, emptyAddress, ratingDimensions } from './models'
@@ -238,10 +240,10 @@ export default function App() {
             closeEditor(); setSelected(null); setTab('places'); setDirections(null); setResults(data); setMapTarget(data[0] ?? null); setMobileMap(data.length > 0)
           }} />
           {tab === 'routes' ? <RoutePanel enabled={featuresReady} places={places} routes={routes} location={location} onLocate={locate} onRefresh={refresh} onDirections={setDirections} />
-            : tab === 'settings' ? <><CategorySettings items={customCategories} onRefresh={refresh} /><section className="settings-panel"><h3>{t('Detección de visitas')}</h3><label>{t('Modo de detección')}<select value={presenceMode} onChange={event => {
+            : tab === 'settings' ? <><AccountPanel user={user} onChange={setUser} /><CategorySettings items={customCategories} onRefresh={refresh} /><section className="settings-panel"><h3>{t('Detección de visitas')}</h3><label>{t('Modo de detección')}<select value={presenceMode} onChange={event => {
               const mode = event.target.value as PresenceMode
               api('/presence/settings', 'PUT', { mode }).then(() => setPresenceMode(mode)).catch(error => setError(errorMessage(error)))
-            }}><option value="OFF">{t('Desactivada')}</option><option value="ASK">{t('Preguntar antes de registrar')}</option><option value="AUTO">{t('Registrar automáticamente')}</option></select></label><p className="muted small">{t('Solo tras activar Mi ubicación, con la app abierta, precisión de hasta 15 m y 60 segundos casi encima del sitio. No se inventan valoraciones. Si varios sitios son indistinguibles, no se registra ninguno.')}</p>{tracking && <button className="secondary" onClick={() => setTracking(false)}>{t('Detener detección en esta sesión')}</button>}{user.admin && <AdminBackup />}</section></>
+            }}><option value="OFF">{t('Desactivada')}</option><option value="ASK">{t('Preguntar antes de registrar')}</option><option value="AUTO">{t('Registrar automáticamente')}</option></select></label><p className="muted small">{t('Solo tras activar Mi ubicación, con la app abierta, precisión de hasta 15 m y 60 segundos casi encima del sitio. No se inventan valoraciones. Si varios sitios son indistinguibles, no se registra ninguno.')}</p>{tracking && <button className="secondary" onClick={() => setTracking(false)}>{t('Detener detección en esta sesión')}</button>}{user.admin && <AdminUsers user={user} onChange={setUser} />}{user.admin && <AdminBackup />}</section></>
             : tab === 'lists' ? <ListsPanel key={listToOpen ?? 'all'} initialId={listToOpen} user={user} invitations={inbox.lists} lists={lists} places={places} onRefresh={refresh} onFocus={(result, id) => {
               const owned = places.find(place => place.id === id)
               if (owned) selectPlace(owned)

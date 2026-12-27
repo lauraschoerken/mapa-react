@@ -4,6 +4,7 @@ Frontend React/TypeScript de Entre Sitios, basado en el starter del workspace. B
 
 ## Funciones
 
+- Entrada con usuario o correo, sesiones de un ano que se pueden cerrar una a una y gestion de accesos para el administrador.
 - Cuentas privadas, mapa OpenStreetMap y busqueda de ciudades, negocios y direcciones, priorizando la zona visible o tu ubicacion.
 - Identificacion aproximada al hacer clic, direccion separada y categoria sugerida; guardar solo tras confirmar.
 - Sitios pendientes, visitados, favoritos y recurrentes; filtros por nombre, ciudad, codigo postal, categoria, listas y valoraciones.
@@ -15,7 +16,7 @@ Frontend React/TypeScript de Entre Sitios, basado en el starter del workspace. B
 - Presencias opcionales: desactivadas, preguntar o automaticas. Requieren activar Mi ubicacion, mantener la pagina visible y 60 segundos muy cerca con buena precision. Se guardan aparte, sin inventar una nota; no es seguimiento en segundo plano.
 - Temas claro/oscuro, espanol/ingles/gallego, icono y movil con hamburguesa y mapa a todo el ancho.
 - Enlaces Google compatibles, importacion/exportacion JSON/GeoJSON/KML y CSV de Takeout. Un archivo puede crear una lista desde su nombre. Los puntos sin coordenadas requieren buscar y confirmar.
-- Administrador por correo configurado, copia ZIP con base y adjuntos (hasta 500 MB), JSON de metadatos y restauracion revisada/confirmada, combinando o reemplazando. Se aceptan las copias JSON antiguas.
+- Administrador por correo configurado, copia ZIP con base y adjuntos (hasta 500 MB), JSON de metadatos y restauracion revisada/confirmada, combinando o reemplazando. Se aceptan las copias antiguas, tambien las de la version con H2.
 
 **Una URL de lista completa de Google no ofrece acceso fiable a sus sitios.** Utiliza Google Takeout y selecciona el CSV/GeoJSON descomprimido; no se extraen sesiones ni se raspan paginas. Los enlaces de rutas conservan paradas y modo, no el trazado exacto de OSRM.
 
@@ -41,9 +42,9 @@ Importa [EntreSitios.yaml](./EntreSitios.yaml) como aplicacion personalizada. Ut
 - `ghcr.io/lauraschoerken/mapa-react:latest`
 - `ghcr.io/lauraschoerken/mapa-java:latest`
 
-Las imagenes se publican para `linux/amd64` y `linux/arm64`. La web se publica en **9877**, espera al healthcheck de la API y la comunica por una red Docker privada. La API no publica puertos al host. H2 persiste en el volumen **`entre_sitios_data`**; no lo borres ni utilices `down -v` para actualizar.
+Las imagenes se publican para `linux/amd64` y `linux/arm64`. La web se publica en **9877**, espera al healthcheck de la API y la comunica por una red Docker privada. La API y PostgreSQL no publican puertos al host. Los datos persisten en el volumen **`entre_sitios_db`** y los adjuntos en **`entre_sitios_data`**; no los borres ni utilices `down -v` para actualizar.
 
-En CasaOS configura `ADMIN_EMAIL` y, si la cuenta no existe, `ADMIN_INITIAL_PASSWORD` (10-72 bytes). No hay una contrasena administradora predeterminada. Para Compose:
+En CasaOS configura `DATABASE_PASSWORD` (la misma para la base y la API), `ADMIN_EMAIL` y, si la cuenta no existe, `ADMIN_INITIAL_PASSWORD` (hasta 72 bytes). No hay una contrasena administradora predeterminada. Para Compose:
 
 ```powershell
 Copy-Item .env.example .env
@@ -59,7 +60,7 @@ Para ubicacion en telefonos se necesita **HTTPS**; una IP LAN por HTTP no es un 
 
 ### Produccion en el disco de 4 TB
 
-[deploy/casaos/EntreSitios.casaos.yaml](./deploy/casaos/EntreSitios.casaos.yaml) separa la base (`/DATA/AppData/entre-sitios`), los adjuntos (`/mnt/storage/4tb/hdd/EntreSitios`) y las copias (`/mnt/storage/4tb/hdd/Backups/entre-sitios`), exige marcas y genera copias verificadas. No lo instales sin preparar y proteger los directorios: las facturas, fotos y copias contienen datos privados. [deploy/casaos/backup/](./deploy/casaos/backup/) contiene la herramienta del administrador para verificar, extraer y enviar copias cifradas con GPG a otro disco. Lee [docs/GUIA-CASAOS-ALMACENAMIENTO-Y-BACKUPS.md](./docs/GUIA-CASAOS-ALMACENAMIENTO-Y-BACKUPS.md) y comprueba los montajes reales tras importar o editar en CasaOS.
+[deploy/casaos/EntreSitios.casaos.yaml](./deploy/casaos/EntreSitios.casaos.yaml) separa la base (`/DATA/AppData/entre-sitios/postgres`), los adjuntos (`/mnt/storage/4tb/hdd/EntreSitios`) y las copias (`/mnt/storage/4tb/hdd/Backups/entre-sitios`), exige marcas y genera copias verificadas. No lo instales sin preparar y proteger los directorios: las facturas, fotos y copias contienen datos privados. [deploy/casaos/backup/](./deploy/casaos/backup/) contiene la herramienta del administrador para verificar, extraer y enviar copias cifradas con GPG a otro disco. Lee [docs/GUIA-CASAOS-ALMACENAMIENTO-Y-BACKUPS.md](./docs/GUIA-CASAOS-ALMACENAMIENTO-Y-BACKUPS.md) y comprueba los montajes reales tras importar o editar en CasaOS.
 
 Los paquetes GHCR nuevos empiezan privados incluso si el repositorio es publico. Para instalarlos sin login, ambos paquetes deben tener visibilidad **Public** en GitHub Packages; la disponibilidad anonima se comprueba al publicar esta version. No hace falta compilar en CasaOS.
 
@@ -71,7 +72,7 @@ El administrador puede descargar todas las tablas de datos, incluidos hashes de 
 
 El JSON no incluye fotos ni facturas. El panel de administrador muestra tambien el almacenamiento y la ultima copia verificada del servidor.
 
-Por defecto las fotos y facturas persisten junto a H2 en `/app/data/media`; en el perfil de produccion se montan por separado en `/app/media`. No se envian a proveedores de mapas. Las copias compartidas conservan sus archivos aunque se borre la visita original; salir del grupo revoca el acceso a sus adjuntos. Una lista publica nunca expone fotos ni facturas.
+Por defecto las fotos y facturas persisten en `/app/data/media`; en el perfil de produccion se montan por separado en `/app/media`. No se envian a proveedores de mapas. Las copias compartidas conservan sus archivos aunque se borre la visita original; salir del grupo revoca el acceso a sus adjuntos. Una lista publica nunca expone fotos ni facturas.
 
 Usa **ZIP** para proteger o trasladar todo: el JSON no contiene los bytes de archivos y solo se restaura si siguen presentes en el servidor. La interfaz exige descargar y comprobar una copia ZIP actual antes de restaurar. Los archivos pueden incluir datos financieros, personales y metadatos GPS: revisalos antes de compartir.
 

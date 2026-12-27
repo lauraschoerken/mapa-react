@@ -4,10 +4,10 @@
 Solo usa la biblioteca estándar de Python 3 y, para `offsite`, el binario `gpg` del sistema.
 
   verify  PAQUETE.zip                 Comprueba el .sha256, el manifiesto y la suma de cada entrada.
-  extract PAQUETE.zip DIRECTORIO      Verifica y extrae mapa.mv.db + media/ en un directorio vacío.
+  extract PAQUETE.zip DIRECTORIO      Verifica y extrae database.json + files/ en un directorio vacío.
   offsite --config FICHERO            Cifra con GPG las copias terminadas y las guarda en otro disco.
 
-La comprobación completa (abrir la base H2 y comparar recuentos) la hace la propia imagen:
+La comprobación completa (leer los datos y comparar recuentos) la hace la propia imagen:
   docker run --rm -v "$PWD:/check:ro" --entrypoint java ghcr.io/lauraschoerken/mapa-java@sha256:... \
       -jar /app/app.jar verify-backup /check/PAQUETE.zip
 
@@ -29,7 +29,7 @@ FORMAT = "entre-sitios-server-backup"
 NAME = re.compile(r"^entre-sitios-server-(\d{8}T\d{6}Z)\.zip$")
 ENCRYPTED = re.compile(r"^entre-sitios-server-(\d{8}T\d{6}Z)\.zip\.gpg$")
 KEY = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|pdf)$")
-DATABASE = "database/mapa.mv.db"
+DATABASE = "database.json"
 MANIFEST = "manifest.json"
 DEST_MARKER = ".entre-sitios-offsite"
 INCOMPLETE = ".incomplete-"
@@ -69,7 +69,7 @@ def read_sidecar(path, expected_name):
 
 
 def verify(package, require_sidecar=True):
-    """Checks the published package without opening H2. Returns the manifest."""
+    """Checks the published package without reading its data. Returns the manifest."""
     name = os.path.basename(package)
     if not NAME.match(name):
         raise Failure(f"{name}: el nombre no corresponde a una copia del servidor")
@@ -89,7 +89,7 @@ def verify(package, require_sidecar=True):
             if MANIFEST not in entries:
                 raise Failure(f"{name}: falta el manifiesto")
             manifest = json.loads(archive.read(MANIFEST))
-            if manifest.get("format") != FORMAT or manifest.get("formatVersion") != 1:
+            if manifest.get("format") != FORMAT or manifest.get("formatVersion") != 2:
                 raise Failure(f"{name}: formato de copia desconocido")
             expected = {MANIFEST: None, DATABASE: manifest["database"]}
             for item in manifest.get("files", []):
@@ -118,10 +118,10 @@ def extract(package, target):
     os.makedirs(target, mode=0o700, exist_ok=True)
     if os.listdir(target):
         raise Failure("el directorio de destino debe estar vacío")
-    media = os.path.join(target, "media")
+    media = os.path.join(target, "files")
     os.mkdir(media, 0o700)
     with zipfile.ZipFile(package) as archive:
-        jobs = [(DATABASE, os.path.join(target, "mapa.mv.db"))]
+        jobs = [(DATABASE, os.path.join(target, "database.json"))]
         jobs += [("files/" + item["key"], os.path.join(media, item["key"])) for item in manifest["files"]]
         for entry, path in jobs:
             descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -308,11 +308,11 @@ def main(argv=None):
     try:
         if arguments.command == "verify":
             manifest = verify(arguments.package)
-            log(f"OK {os.path.basename(arguments.package)}: {len(manifest['files'])} adjuntos, esquema {manifest.get('schemaVersion')}")
+            log(f"OK {os.path.basename(arguments.package)}: {len(manifest['files'])} adjuntos, datos en versión {manifest.get('snapshotVersion')}")
             return 0
         if arguments.command == "extract":
             manifest = extract(arguments.package, arguments.target)
-            log(f"OK extraído: mapa.mv.db y {len(manifest['files'])} adjuntos en media/")
+            log(f"OK extraído: database.json y {len(manifest['files'])} adjuntos en files/")
             return 0
         return offsite(load_config(arguments.config))
     except Failure as error:

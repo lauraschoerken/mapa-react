@@ -1,4 +1,4 @@
-export interface User { id: number; email: string; displayName: string; admin: boolean }
+export interface User { id: number; email: string; displayName: string; admin: boolean; username: string | null }
 export type Category = 'BAR' | 'RESTAURANT' | 'CAFE' | 'NATURE' | 'CULTURE' | 'SUPERMARKET' | 'SHOP' | 'CINEMA' | 'THEATRE' | 'HOTEL' | 'OTHER' | 'CUSTOM'
 export interface AddressParts { street: string; number: string; district: string; city: string; region: string; postalCode: string; country: string; extra: string }
 export interface CustomCategory { id: number; name: string }

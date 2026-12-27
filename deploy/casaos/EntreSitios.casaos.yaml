@@ -1,12 +1,12 @@
-# Entre Sitios: base en AppData y adjuntos en el disco de 4 TB.
+# Entre Sitios: PostgreSQL en AppData y adjuntos en el disco de 4 TB.
 #
 # Diferencias con ../../EntreSitios.yaml (volumen con nombre, para desarrollo y pruebas):
-#   - /app/data, /app/media y /app/backups son bind mounts explícitos que NO se crean solos.
-#   - La API exige .entre-sitios-storage tanto en /app/data como en /app/media.
+#   - La base, /app/media y /app/backups son bind mounts explícitos que NO se crean solos.
+#   - La API exige .entre-sitios-storage en /app/media y no arranca con una base vacía sin permiso.
 #   - La copia automática verificada escribe en /app/backups (marca .entre-sitios-backups).
 #
 # Antes de importar, sigue la guía y prepara los directorios privados con UID/GID 10001.
-# No pongas contraseñas en este fichero: ADMIN_EMAIL y ADMIN_INITIAL_PASSWORD llegan del entorno.
+# No pongas contraseñas en este fichero: DATABASE_PASSWORD, ADMIN_EMAIL y ADMIN_INITIAL_PASSWORD llegan del entorno.
 # Tras importarlo o editarlo en el panel de CasaOS, comprueba los montajes reales con
 #   docker inspect -f '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}' <contenedor-api>
 # (el importador ya convirtió una vez un volumen en "[object Object]"). Probado con `docker compose`.
@@ -32,22 +32,48 @@ services:
       casaos.port: '9877'
       casaos.description: Mapa personal de listas, sitios, visitas y rutas
       casaos.icon: https://raw.githubusercontent.com/lauraschoerken/mapa-react/master/public/icon.svg
+  entre-sitios-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      POSTGRES_DB: entre_sitios
+      POSTGRES_USER: entre_sitios
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U entre_sitios -d entre_sitios']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    volumes:
+      - type: bind
+        source: /DATA/AppData/entre-sitios/postgres
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
+    networks:
+      - entre-sitios
   entre-sitios-api:
     image: ghcr.io/lauraschoerken/mapa-java:latest
     restart: unless-stopped
+    depends_on:
+      entre-sitios-db:
+        condition: service_healthy
     user: '10001:10001'
     stop_grace_period: 60s
     environment:
       BIND_ADDRESS: 0.0.0.0
       PORT: '8082'
-      DATA_DIR: /app/data
-      DATABASE_URL: jdbc:h2:file:/app/data/mapa;DB_CLOSE_ON_EXIT=FALSE
+      DATABASE_URL: jdbc:postgresql://entre-sitios-db:5432/entre_sitios
+      DATABASE_USER: entre_sitios
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-}
       MEDIA_DIR: /app/media
       STORAGE_REQUIRE_MARKER: 'true'
       STORAGE_LABEL: 'AppData + 4 TB'
       ALLOW_NEW_DATABASE: ${ALLOW_NEW_DATABASE:-false}
       BACKUP_DIR: /app/backups
-      # Pasa a "true" cuando "backup-now" haya funcionado una vez (paso B6 de la guía).
+      # Pasa a "true" cuando "backup-now" haya funcionado una vez (paso 5 de la guía).
       BACKUP_ENABLED: 'false'
       BACKUP_CRON: '0 15 2 * * *'
       BACKUP_ZONE: UTC
@@ -57,11 +83,6 @@ services:
       ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     volumes:
-      - type: bind
-        source: /DATA/AppData/entre-sitios
-        target: /app/data
-        bind:
-          create_host_path: false
       - type: bind
         source: /mnt/storage/4tb/hdd/EntreSitios
         target: /app/media

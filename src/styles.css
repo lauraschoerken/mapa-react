@@ -704,3 +704,9 @@ input[type=checkbox], input[type=range] { accent-color: var(--green); }
   .inline-form > input { flex-basis: 140px; }
   .list-grid { grid-template-columns: 1fr; }
 }
+.account-panel .secondary { width: 100%; }
+.access-list { list-style: none; margin: 12px 0; padding: 0; }
+.access-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.access-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.access-list small { display: block; margin-top: 3px; }
+.access-list form { flex-basis: 100%; margin: 6px 0; }

@@ -7,7 +7,7 @@ interface Space { store: string; totalBytes: number; usableBytes: number }
 interface Copy { name: string; createdAt: string; sizeBytes: number }
 interface Attempt { startedAt: string; finishedAt: string; trigger: string; ok: boolean; code: string; message: string; name: string | null }
 interface StorageStatus {
-  label: string; dataDirectory: string; databaseFile: string | null; databaseBytes: number | null; mediaDirectory: string
+  label: string | null; databaseBytes: number; mediaDirectory: string
   attachmentFiles: number; attachmentBytes: number; markerRequired: boolean; markerPresent: boolean; space: Space | null
   backup: {
     configured: boolean; scheduleEnabled: boolean; cron: string; zone: string; nextRun: string | null; retention: number; directory: string | null
@@ -38,10 +38,9 @@ function StoragePanel() {
     {status && backup && <>
       <dl className="small">
         <dt>{t('Destino configurado')}</dt><dd>{status.label || t('Sin etiqueta')}</dd>
-        <dt>{t('Datos (ruta dentro del contenedor)')}</dt><dd><code>{status.dataDirectory}</code></dd>
         <dt>{t('Base de datos')}</dt><dd>{formatBytes(status.databaseBytes)}</dd>
-        <dt>{t('Adjuntos')}</dt><dd>{t('{{count}} archivos', { count: status.attachmentFiles })} · {formatBytes(status.attachmentBytes)}</dd>
-        <dt>{t('Espacio libre (datos)')}</dt><dd>{status.space ? `${formatBytes(status.space.usableBytes)} / ${formatBytes(status.space.totalBytes)}` : '—'}</dd>
+        <dt>{t('Adjuntos')}</dt><dd><code>{status.mediaDirectory}</code> · {t('{{count}} archivos', { count: status.attachmentFiles })} · {formatBytes(status.attachmentBytes)}</dd>
+        <dt>{t('Espacio libre (adjuntos)')}</dt><dd>{status.space ? `${formatBytes(status.space.usableBytes)} / ${formatBytes(status.space.totalBytes)}` : '—'}</dd>
         <dt>{t('Marca de disco')}</dt><dd>{status.markerRequired ? (status.markerPresent ? t('Comprobada') : t('Falta')) : t('No exigida')}</dd>
         <dt>{t('Copias del servidor')}</dt><dd>{backup.configured ? <code>{backup.directory}</code> : t('No configuradas')}</dd>
         {backup.configured && <>

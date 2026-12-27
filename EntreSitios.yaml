@@ -20,13 +20,36 @@ services:
       casaos.port: "9877"
       casaos.description: Mapa personal de listas, sitios, visitas y rutas
       casaos.icon: https://raw.githubusercontent.com/lauraschoerken/mapa-react/master/public/icon.svg
+  entre-sitios-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      POSTGRES_DB: entre_sitios
+      POSTGRES_USER: entre_sitios
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U entre_sitios -d entre_sitios"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    volumes:
+      - entre-sitios-db:/var/lib/postgresql/data
+    networks:
+      - entre-sitios
   entre-sitios-api:
     image: ghcr.io/lauraschoerken/mapa-java:latest
     restart: unless-stopped
+    depends_on:
+      entre-sitios-db:
+        condition: service_healthy
     environment:
       BIND_ADDRESS: 0.0.0.0
       PORT: "8082"
-      DATABASE_URL: jdbc:h2:file:/app/data/mapa;DB_CLOSE_ON_EXIT=FALSE
+      DATABASE_URL: jdbc:postgresql://entre-sitios-db:5432/entre_sitios
+      DATABASE_USER: entre_sitios
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
@@ -44,6 +67,8 @@ networks:
 volumes:
   entre-sitios-data:
     name: entre_sitios_data
+  entre-sitios-db:
+    name: entre_sitios_db
 
 x-casaos:
   author: lauraschoerken

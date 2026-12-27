@@ -20,6 +20,8 @@ async function request(path: string, method = 'GET', body?: unknown, signal?: Ab
     method, headers, credentials: 'same-origin', signal,
     body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
   })
+  // The session was closed from another device or by the administrator: back to the sign-in screen.
+  if (response.status === 401 && path !== '/auth/me') window.location.reload()
   if (!response.ok) {
     const type = response.headers.get('content-type') ?? ''
     const error = type.includes('json') ? await response.json() as { message?: string } : null
@@ -36,15 +38,15 @@ export async function apiBlob(path: string): Promise<Blob> {
   if (!(response.headers.get('content-type') ?? '').includes('application/zip')) throw new ApiError('No se pudo descargar la copia ZIP', response.status)
   return response.blob()
 }
-export async function login(email: string, password: string): Promise<User> {
+export async function login(identifier: string, password: string): Promise<User> {
   await refreshCsrf()
   const response = await fetch('/api/auth/login', {
     method: 'POST', credentials: 'same-origin',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', [csrf!.headerName]: csrf!.token },
-    body: new URLSearchParams({ email: email.trim().toLowerCase(), password }),
+    body: new URLSearchParams({ email: identifier.trim(), password }),
   })
   if (!response.ok) {
-    throw new ApiError(response.status === 401 ? 'Email o contraseña incorrectos' : 'No se pudo iniciar sesión', response.status)
+    throw new ApiError(response.status === 401 ? 'Usuario o contraseña incorrectos' : response.status === 429 ? 'Demasiados intentos. Espera unos minutos' : 'No se pudo iniciar sesión', response.status)
   }
   await refreshCsrf()
   return api<User>('/auth/me')
