@@ -90,6 +90,10 @@ def photo():
             + chunk(b"IDAT", zlib.compress(b"\x00\x55\xaa\x00")) + chunk(b"IEND", b""))
 
 
+def is_webp(data):
+    return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+
+
 def web_assets(base):
     with urllib.request.urlopen(base.rstrip("/") + "/", timeout=20) as response:
         html = response.read().decode("utf-8")
@@ -148,7 +152,7 @@ def verify(base, password):
     received = recipient.request("GET", "/shared")
     assert len(received) == 1 and received[0]["rating"] == 2
     assert [item["kind"] for item in received[0]["attachments"]] == ["PHOTO"]
-    assert recipient.request("GET", received[0]["attachments"][0]["url"].removeprefix("/api"), raw=True) == photo()
+    assert is_webp(recipient.request("GET", received[0]["attachments"][0]["url"].removeprefix("/api"), raw=True))
     assert "QA companions" not in json.dumps(received)
     assert "QA private" not in json.dumps(received)
     assert recipient.request("GET", "/places") == []
@@ -252,7 +256,8 @@ def seed(base, password):
     assert review["rating"] == 2 and review["foodRating"] == 1
     assert "QA companions" not in json.dumps(shared) and "12.34" not in json.dumps(shared)
     assert [file["kind"] for file in review["photos"]] == ["PHOTO"]
-    assert recipient.request("GET", review["photos"][0]["url"].removeprefix("/api"), raw=True).startswith(b"\x89PNG")
+    # Quien no es el autor recibe una copia WebP sin los metadatos de la camara.
+    assert is_webp(recipient.request("GET", review["photos"][0]["url"].removeprefix("/api"), raw=True))
     recipient.request("PUT", f"/lists/{first_list}", {"name": "Forbidden"}, status=404)
     owner.request("POST", f"/lists/{first_list}/places",
                   {"placeId": shop["id"]}, status=204)
