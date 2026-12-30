@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { thumbnail } from '../thumbnail'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Check, LogOut, MapPin, Plus, Search, Settings, Trash2, UserPlus, X } from 'lucide-react'
 import { api, ApiError, errorMessage } from '../api'
@@ -45,7 +46,7 @@ function SiteCard({ site, showReviews, onFocus, onRemove, busy }: { site: ListSi
   return <article className="list-site-card">
     <div className="list-site-head">
       <button type="button" className="list-site-main" onClick={onFocus}>
-        {gallery.length ? <img className="list-site-thumb" src={gallery[0].url} alt="" loading="lazy" /> : <span className="list-site-thumb empty"><MapPin size={20} /></span>}
+        {gallery.length ? <img className="list-site-thumb" src={thumbnail(gallery[0].url, 160)} alt="" loading="lazy" decoding="async" /> : <span className="list-site-thumb empty"><MapPin size={20} /></span>}
         <span><strong>{site.name}</strong><small>{site.category === 'CUSTOM' ? site.categoryLabel : t(categories[site.category])}{site.address && ` · ${site.address}`}</small></span>
       </button>
       {site.rating != null && <span className={`rating-badge ${site.rating < 5 ? 'low' : ''}`}>{site.rating.toLocaleString(numericLocale(), { maximumFractionDigits: 1 })}<small>/10</small></span>}

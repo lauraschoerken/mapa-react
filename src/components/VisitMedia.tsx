@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { thumbnail } from '../thumbnail'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, FileText, ImagePlus, Receipt, Trash2, X } from 'lucide-react'
 import { errorMessage } from '../api'
@@ -84,7 +85,7 @@ export function PhotoLightbox({ photos, index, onClose }: { photos: { url: strin
   return <div className="lightbox" role="dialog" aria-modal="true" aria-label={t('Fotos')} onClick={onClose}>
     <button type="button" className="icon-button lightbox-close" aria-label={t('Cerrar')} onClick={onClose}><X /></button>
     {photos.length > 1 && <button type="button" className="icon-button lightbox-prev" aria-label={t('Anterior')} onClick={event => { event.stopPropagation(); move(-1) }}><ChevronLeft /></button>}
-    <img src={photo.url} alt={photo.name ?? ''} onClick={event => event.stopPropagation()} />
+    <img src={thumbnail(photo.url, 2560)} alt={photo.name ?? ''} onClick={event => event.stopPropagation()} />
     {photos.length > 1 && <button type="button" className="icon-button lightbox-next" aria-label={t('Siguiente')} onClick={event => { event.stopPropagation(); move(1) }}><ChevronRight /></button>}
     <span className="lightbox-count">{current + 1} / {photos.length}</span>
   </div>
@@ -96,7 +97,7 @@ export function PhotoStrip({ photos, limit }: { photos: { url: string; name?: st
   const shown = limit ? photos.slice(0, limit) : photos
   return <>
     <div className="photo-strip">{shown.map((photo, index) => <button type="button" key={`${photo.url}-${index}`} aria-label={t('Ver foto {{count}}', { count: index + 1 })} onClick={() => setOpen(index)}>
-      <img src={photo.url} alt={photo.name ?? ''} loading="lazy" />
+      <img src={thumbnail(photo.url, 320)} alt={photo.name ?? ''} loading="lazy" decoding="async" />
       {limit && index === shown.length - 1 && photos.length > limit && <span className="photo-more">+{photos.length - limit}</span>}
     </button>)}</div>
     {open !== null && <PhotoLightbox photos={photos} index={open} onClose={() => setOpen(null)} />}
@@ -118,7 +119,7 @@ export function MediaGallery({ attachments, onDelete }: { attachments: Attachmen
   return <div className="media-block">
     {!!photos.length && <div className="media-gallery">{photos.map((file, index) => <article key={file.id}>
       <button type="button" className="media-open" aria-label={t('Ver foto {{count}}', { count: index + 1 })} onClick={() => setOpen(index)}>
-        <img src={file.url} alt={file.name} loading="lazy" onError={() => setError(t('No se pudo cargar el adjunto'))} />
+        <img src={thumbnail(file.url, 480)} alt={file.name} loading="lazy" decoding="async" onError={() => setError(t('No se pudo cargar el adjunto'))} />
       </button>
       {onDelete && <button type="button" className="media-remove" disabled={busy} aria-label={t('Eliminar')} onClick={() => void remove(file.id)}><Trash2 size={13} /></button>}
     </article>)}</div>}

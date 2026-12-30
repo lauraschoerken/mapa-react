@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { thumbnail } from '../thumbnail'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, CalendarDays, Heart, Pencil, Plus, Repeat2, Share2, Trash2, Users } from 'lucide-react'
 import { api, errorMessage } from '../api'
@@ -45,7 +46,7 @@ export default function PlaceDetail({ place, checkins, reviewRequested, onClose,
   return <section className="detail floating-panel">
     <div className="detail-top"><button className="text-button" onClick={onClose}><ArrowLeft size={17} /> {t('Mis lugares')}</button><div><button className="small-button add-place" onClick={onAdd} aria-label={t('Añadir otro lugar')} title={t('Añadir otro lugar')}><Plus size={18} /></button><button className="icon-button" onClick={onEdit} aria-label={t('Editar lugar')}><Pencil size={17} /></button><button className="icon-button danger" onClick={onDelete} aria-label={t('Eliminar lugar')}><Trash2 size={17} /></button></div></div>
     {coverPhotos.length ? <button type="button" className="place-cover photo-cover" onClick={() => setViewer(0)} aria-label={t('Ver fotos')}>
-      <img src={coverPhotos[0].url} alt={place.name} />
+      <img src={thumbnail(coverPhotos[0].url, 1280)} alt={place.name} decoding="async" />
       <span>{label}</span>
       {coverPhotos.length > 1 && <span className="cover-count">{t('{{count}} fotos', { count: coverPhotos.length })}</span>}
     </button> : <div className={`place-cover category-${place.category.toLowerCase()}`}><span>{label}</span><div className="cover-symbol">{place.category === 'NATURE' ? '♧' : place.category === 'CAFE' ? '☕' : '⌖'}</div><span className="cover-caption">{t('UN LUGAR, MUCHAS HISTORIAS')}</span></div>}
